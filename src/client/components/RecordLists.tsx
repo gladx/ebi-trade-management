@@ -1,0 +1,608 @@
+import { type ReactNode, useState } from 'react';
+import { Link } from 'react-router';
+
+import type { Deposit, Havaleh, Invoice, Payout } from '../../shared/api-types';
+import {
+  HAVALEH_STATUS_LABELS,
+  INVOICE_STATUS_LABELS,
+  invoiceStatus,
+} from '../../shared/balance';
+import { BASE_CURRENCY } from '../../shared/currencies';
+import { applyDigits, formatDate } from '../../shared/format';
+import type { Section } from '../../shared/permissions';
+import type { ListQuery } from '../../shared/schemas';
+import { errorMessage } from '../lib/api';
+import { useCan } from '../lib/me';
+import { type RecordKind, useDeleteRecord, useLookup, useRecords, useRestoreRecord } from '../lib/queries';
+import { useSettings } from '../lib/settings';
+import { Toolbar } from '../app/Shell';
+import { Button } from '../ui/Button';
+import { cn } from '../ui/cn';
+import { Badge, FilterChip } from '../ui/display';
+import { Select, TextInput } from '../ui/form';
+import { Icon, type IconName } from '../ui/Icon';
+import { ConfirmDialog, type MenuItem } from '../ui/overlay';
+import { toast, toastError } from '../ui/toast';
+import { DepositForm, HavalehForm, InvoiceForm, PayoutForm } from './forms';
+import { CurrencyPicker, DatePicker, OptionPicker } from './pickers';
+import { type Column, DataTable, LoadMore, Money, Sums } from './table';
+
+type Row = { id: number; deletedAt: string | null; attachmentCount: number };
+type FormState<T> = { record: T | null } | null;
+
+const PAGE = 100;
+
+/** The customer's name linking to their page, with their code. */
+function CustomerCell({ row }: { row: { customerId: number; customerName: string; customerCode: string } }) {
+  const can = useCan();
+  const s = useSettings();
+  const name = <span className="font-semibold">{row.customerName}</span>;
+  return (
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      {can('customers') ? (
+        <Link to={`/customers/${row.customerId}`} onClick={(e) => e.stopPropagation()} className="truncate text-ink hover:text-primary">
+          {name}
+        </Link>
+      ) : (
+        <span className="truncate">{name}</span>
+      )}
+      <span className="flex-none text-c text-muted">{applyDigits(row.customerCode, s)}</span>
+    </span>
+  );
+}
+
+function DateCell({ iso }: { iso: string }) {
+  const s = useSettings();
+  return <span className="whitespace-nowrap">{formatDate(iso, s)}</span>;
+}
+
+function Code({ children }: { children: string | null }) {
+  const s = useSettings();
+  if (!children) return <span className="text-muted">—</span>;
+  return (
+    <span dir="ltr" className="[unicode-bidi:isolate]">
+      {applyDigits(children, s)}
+    </span>
+  );
+}
+
+/** A paperclip with the number of receipts, when there are any. */
+function Clip({ count }: { count: number }) {
+  const s = useSettings();
+  if (count === 0) return null;
+  return (
+    <span className="inline-flex items-center gap-0.5 text-c text-muted" title="رسید پیوست دارد">
+      <Icon name="paperclip" size="s" />
+      {applyDigits(String(count), s)}
+    </span>
+  );
+}
+
+type ListProps<K extends RecordKind, T extends Row> = {
+  kind: K;
+  section: Section;
+  /** «واریزی», «حواله»… */
+  noun: string;
+  icon: IconName;
+  /** The list is a customer's own: no customer column or filter, new records are theirs. */
+  customerId?: number;
+  columns: Column<T>[];
+  /** How the record is named in the delete question. */
+  describe: (row: T) => ReactNode;
+  statuses?: { value: string; label: string }[];
+  supplierFilter?: boolean;
+  /** The toman joins the currency filter (deposits). */
+  toman?: boolean;
+  sumLabel?: string;
+  renderForm: (state: { record: T | null; customerId?: number; onClose: () => void }) => ReactNode;
+  /** Extra «⋯» items of a live row (an invoice's «ثبت پرداخت»). */
+  extraActions?: (row: T) => MenuItem[];
+  /** Rendered beside the list's own dialogs (the payout form an invoice opens). */
+  children?: ReactNode;
+};
+
+/**
+ * One kind of money record as a filterable list: search, customer, period, currency and status filters,
+ * the sum of what is shown, a «ثبت» button, and edit / delete / restore for those whose role allows.
+ */
+function RecordList<K extends RecordKind, T extends Row>({
+  kind,
+  section,
+  noun,
+  icon,
+  customerId,
+  columns,
+  describe,
+  statuses,
+  supplierFilter,
+  toman,
+  sumLabel,
+  renderForm,
+  extraActions,
+  children,
+}: ListProps<K, T>) {
+  const can = useCan();
+  const lookup = useLookup();
+  const [q, setQ] = useState('');
+  const [customer, setCustomer] = useState<number | null>(null);
+  const [supplier, setSupplier] = useState<number | null>(null);
+  const [currency, setCurrency] = useState<string | undefined>();
+  const [status, setStatus] = useState('all');
+  const [from, setFrom] = useState<string | undefined>();
+  const [to, setTo] = useState<string | undefined>();
+  const [deleted, setDeleted] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [form, setForm] = useState<FormState<T>>(null);
+  const [removing, setRemoving] = useState<T | null>(null);
+
+  const params: ListQuery = {
+    customerId: customerId ?? customer ?? undefined,
+    supplierId: supplier ?? undefined,
+    currency,
+    status: status === 'all' ? undefined : status,
+    from,
+    to,
+    q: q.trim() || undefined,
+    deleted: deleted ? '1' : undefined,
+    limit,
+  };
+  const list = useRecords(kind, params);
+  const remove = useDeleteRecord(kind);
+  const restore = useRestoreRecord(kind);
+  const rows = list.data?.items as T[] | undefined;
+  const filtered = !!(params.q || customer || supplier || currency || params.status || from || to);
+  const canEdit = can(section, 'edit');
+  const canDelete = can(section, 'delete');
+
+  const actions = (row: T): MenuItem[] =>
+    row.deletedAt
+      ? canDelete
+        ? [
+            {
+              label: 'بازیابی',
+              icon: 'undo',
+              onSelect: () =>
+                restore.mutate(row.id, {
+                  onSuccess: () => toast({ message: `${noun} بازیابی شد`, icon: 'undo' }),
+                  onError: (err) => toastError(errorMessage(err)),
+                }),
+            },
+          ]
+        : []
+      : [
+          ...(extraActions?.(row) ?? []),
+          {
+            label: canEdit ? 'ویرایش' : 'مشاهده',
+            icon: canEdit ? 'edit' : 'eye',
+            onSelect: () => setForm({ record: row }),
+          },
+          ...(canDelete
+            ? [{ label: 'حذف', icon: 'trash' as const, danger: true, onSelect: () => setRemoving(row) }]
+            : []),
+        ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Toolbar>
+        <TextInput
+          icon="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="جستجو…"
+          aria-label={`جستجو در ${noun}‌ها`}
+          boxClassName="col-span-2 h-11 lg:w-60"
+        />
+        {!customerId && (
+          <OptionPicker
+            options={(lookup.data?.customers ?? []).map((c) => ({
+              id: c.id,
+              label: c.name,
+              hint: c.code,
+              keywords: c.code,
+            }))}
+            value={customer}
+            onChange={setCustomer}
+            placeholder="همهٔ مشتریان"
+            clearable="همهٔ مشتریان"
+            searchPlaceholder="نام یا کد مشتری"
+            className="h-11 lg:w-52"
+          />
+        )}
+        {supplierFilter && (
+          <OptionPicker
+            options={(lookup.data?.suppliers ?? []).map((sp) => ({ id: sp.id, label: sp.name }))}
+            value={supplier}
+            onChange={setSupplier}
+            placeholder="همهٔ فروشندگان"
+            clearable="همهٔ فروشندگان"
+            searchPlaceholder="نام فروشنده"
+            className="h-11 lg:w-48"
+          />
+        )}
+        <CurrencyPicker value={currency} onChange={setCurrency} toman={toman} clearable className="h-11 lg:w-44" />
+        {statuses && (
+          <Select
+            aria-label="وضعیت"
+            value={status}
+            onValueChange={setStatus}
+            options={[{ value: 'all', label: 'همهٔ وضعیت‌ها' }, ...statuses]}
+            className="h-11 lg:w-44"
+          />
+        )}
+        <DatePicker value={from} onChange={setFrom} placeholder="از تاریخ" clearable className="h-11 lg:w-40" />
+        <DatePicker value={to} onChange={setTo} placeholder="تا تاریخ" clearable className="h-11 lg:w-40" />
+        {canDelete && (
+          <FilterChip on={deleted} onClick={() => setDeleted((d) => !d)} className="h-11 justify-center">
+            حذف‌شده‌ها
+          </FilterChip>
+        )}
+        {canEdit && (
+          <Button icon="plus" className="col-span-2 lg:ms-auto" onClick={() => setForm({ record: null })}>
+            ثبت {noun}
+          </Button>
+        )}
+      </Toolbar>
+
+      {list.data && list.data.total > 0 && !deleted && <Sums sums={list.data.sums} label={sumLabel} />}
+
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        loading={list.isPending}
+        error={list.isError}
+        onRetry={() => list.refetch()}
+        onRowClick={(row) => !row.deletedAt && setForm({ record: row })}
+        actions={actions}
+        rowClassName={(row) => (row.deletedAt ? 'opacity-60' : undefined)}
+        empty={
+          deleted
+            ? { icon: 'trash', title: `${noun} حذف‌شده‌ای نیست` }
+            : filtered
+              ? { icon: 'search', title: 'نتیجه‌ای پیدا نشد', hint: 'فیلترها را تغییر دهید.' }
+              : {
+                  icon,
+                  title: `هنوز ${noun}ی ثبت نشده است`,
+                  action: canEdit && (
+                    <Button icon="plus" onClick={() => setForm({ record: null })}>
+                      ثبت {noun}
+                    </Button>
+                  ),
+                }
+        }
+      />
+      <LoadMore
+        shown={rows?.length ?? 0}
+        total={list.data?.total ?? 0}
+        loading={list.isFetching}
+        onMore={() => setLimit((l) => l + PAGE)}
+      />
+
+      {form && renderForm({ record: form.record, customerId, onClose: () => setForm(null) })}
+      {children}
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(o) => !o && setRemoving(null)}
+        icon="trash"
+        tone="neg"
+        title={`این ${noun} حذف شود؟`}
+        description="از مانده‌ها و صورتحساب‌ها کنار می‌رود. از «حذف‌شده‌ها» قابل بازیابی است و در لاگ فعالیت می‌ماند."
+        actions={
+          <>
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              onClick={() =>
+                removing &&
+                remove.mutate(removing.id, {
+                  onSuccess: () => {
+                    toast({ message: `${noun} حذف شد`, icon: 'trash' });
+                    setRemoving(null);
+                  },
+                  onError: (err) => {
+                    toastError(errorMessage(err));
+                    setRemoving(null);
+                  },
+                })
+              }
+            >
+              حذف
+            </Button>
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
+              انصراف
+            </Button>
+          </>
+        }
+      >
+        {removing && <div className="rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-s">{describe(removing)}</div>}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+const withCustomer = <T extends { customerId: number; customerName: string; customerCode: string }>(
+  customerId: number | undefined,
+  columns: Column<T>[],
+): Column<T>[] =>
+  customerId
+    ? columns
+    : [
+        {
+          key: 'customer',
+          header: 'مشتری',
+          mobile: 'title',
+          cell: (row) => <CustomerCell row={row} />,
+        },
+        ...columns,
+      ];
+
+/* ---------------------------------------------------------------- deposits */
+
+export function DepositList({ customerId }: { customerId?: number }) {
+  const columns: Column<Deposit>[] = withCustomer(customerId, [
+    {
+      key: 'date',
+      header: 'تاریخ',
+      mobile: customerId ? 'title' : 'meta',
+      cell: (d) => <DateCell iso={d.occurredOn} />,
+    },
+    { key: 'code', header: 'کد پیگیری', cell: (d) => <Code>{d.trackingCode}</Code> },
+    {
+      key: 'amount',
+      header: 'مبلغ',
+      mobile: 'side',
+      cell: (d) => (
+        <span className="inline-flex items-center gap-2">
+          <Money minor={d.amountMinor} currency={d.currency} />
+          {d.currency !== BASE_CURRENCY && (
+            <Badge kind="info" icon={false}>
+              نقدی
+            </Badge>
+          )}
+        </span>
+      ),
+    },
+    { key: 'note', header: 'یادداشت', mobile: 'hide', cell: (d) => <Note text={d.note} /> },
+    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (d) => <Clip count={d.attachmentCount} /> },
+    { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (d) => <Muted>{d.createdByName}</Muted> },
+  ]);
+  return (
+    <RecordList
+      kind="deposits"
+      section="deposits"
+      noun="واریزی"
+      icon="down"
+      toman
+      customerId={customerId}
+      columns={columns}
+      describe={(d) => (
+        <>
+          <Money minor={d.amountMinor} currency={d.currency} /> · {d.customerName}
+        </>
+      )}
+      renderForm={(p) => <DepositForm {...p} />}
+    />
+  );
+}
+
+/* ---------------------------------------------------------------- havalehs */
+
+export function HavalehList({ customerId }: { customerId?: number }) {
+  const s = useSettings();
+  const columns: Column<Havaleh>[] = withCustomer(customerId, [
+    {
+      key: 'seq',
+      header: 'حواله',
+      mobile: customerId ? 'title' : 'meta',
+      cell: (h) => <span className="whitespace-nowrap">حوالهٔ {applyDigits(String(h.seq), s)}</span>,
+    },
+    { key: 'date', header: 'تاریخ', cell: (h) => <DateCell iso={h.occurredOn} /> },
+    {
+      key: 'amount',
+      header: 'مبلغ ارزی',
+      mobile: 'side',
+      cell: (h) =>
+        h.amountMinor > 0 ? <Money minor={h.amountMinor} currency={h.currency} /> : <Muted>—</Muted>,
+    },
+    {
+      key: 'rate',
+      header: 'نرخ',
+      cell: (h) => (h.rateRials ? <Money minor={h.rateRials} currency={BASE_CURRENCY} bold={false} /> : <Muted>—</Muted>),
+    },
+    {
+      key: 'base',
+      header: 'معادل تومان',
+      cell: (h) =>
+        h.baseAmountMinor > 0 ? <Money minor={h.baseAmountMinor} currency={BASE_CURRENCY} /> : <Muted>—</Muted>,
+    },
+    {
+      key: 'status',
+      header: 'وضعیت',
+      cell: (h) => (
+        <span
+          className={cn(
+            'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold',
+            h.status === 'closed' ? 'bg-pos-bg text-pos' : 'bg-warn-bg text-warn',
+          )}
+        >
+          <Icon name={h.status === 'closed' ? 'check' : 'clock'} className="size-3.5" strokeWidth={2.2} />
+          {HAVALEH_STATUS_LABELS[h.status]}
+        </span>
+      ),
+    },
+    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (h) => <Clip count={h.attachmentCount} /> },
+  ]);
+  return (
+    <RecordList
+      kind="havalehs"
+      section="havalehs"
+      noun="حواله"
+      icon="swap"
+      customerId={customerId}
+      columns={columns}
+      statuses={[
+        { value: 'closed', label: 'بسته‌شده' },
+        { value: 'open', label: 'باز' },
+      ]}
+      describe={(h) => (
+        <>
+          حوالهٔ {applyDigits(String(h.seq), s)} {h.customerName} ·{' '}
+          {h.amountMinor > 0 ? (
+            <Money minor={h.amountMinor} currency={h.currency} />
+          ) : (
+            <Money minor={h.baseAmountMinor} currency={BASE_CURRENCY} />
+          )}
+        </>
+      )}
+      renderForm={(p) => <HavalehForm {...p} />}
+    />
+  );
+}
+
+/* ---------------------------------------------------------------- invoices */
+
+const INVOICE_TONE = {
+  unpaid: 'bg-neg-bg text-neg',
+  partial: 'bg-warn-bg text-warn',
+  paid: 'bg-pos-bg text-pos',
+} as const;
+
+export function InvoiceList({ customerId }: { customerId?: number }) {
+  const can = useCan();
+  const [paying, setPaying] = useState<Invoice | null>(null);
+  const columns: Column<Invoice>[] = withCustomer(customerId, [
+    {
+      key: 'number',
+      header: 'شمارهٔ فاکتور',
+      mobile: customerId ? 'title' : 'meta',
+      cell: (i) => <Code>{i.number}</Code>,
+    },
+    { key: 'supplier', header: 'فروشنده', cell: (i) => i.supplierName },
+    { key: 'date', header: 'تاریخ', cell: (i) => <DateCell iso={i.issuedOn} /> },
+    {
+      key: 'amount',
+      header: 'مبلغ',
+      mobile: 'side',
+      cell: (i) => <Money minor={i.amountMinor} currency={i.currency} />,
+    },
+    {
+      key: 'paid',
+      header: 'پرداخت‌شده',
+      cell: (i) => <Money minor={i.paidMinor} currency={i.currency} bold={false} code={false} />,
+    },
+    {
+      key: 'left',
+      header: 'مانده',
+      cell: (i) => (
+        <Money
+          minor={Math.max(i.amountMinor - i.paidMinor, 0)}
+          currency={i.currency}
+          code={false}
+          tone={i.paidMinor >= i.amountMinor ? 'muted' : 'ink'}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: 'وضعیت',
+      cell: (i) => {
+        const st = invoiceStatus(i.amountMinor, i.paidMinor);
+        return (
+          <span
+            className={cn(
+              'inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap',
+              INVOICE_TONE[st],
+            )}
+          >
+            {INVOICE_STATUS_LABELS[st]}
+          </span>
+        );
+      },
+    },
+    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (i) => <Clip count={i.attachmentCount} /> },
+  ]);
+  return (
+    <RecordList
+      kind="invoices"
+      section="invoices"
+      noun="فاکتور"
+      icon="file"
+      supplierFilter
+      customerId={customerId}
+      columns={columns}
+      statuses={[
+        { value: 'due', label: 'تسویه‌نشده' },
+        { value: 'unpaid', label: INVOICE_STATUS_LABELS.unpaid },
+        { value: 'partial', label: INVOICE_STATUS_LABELS.partial },
+        { value: 'paid', label: INVOICE_STATUS_LABELS.paid },
+      ]}
+      describe={(i) => (
+        <>
+          فاکتور <Code>{i.number}</Code> {i.supplierName} · <Money minor={i.amountMinor} currency={i.currency} />
+        </>
+      )}
+      extraActions={(i) =>
+        can('payouts', 'edit') && i.paidMinor < i.amountMinor
+          ? [{ label: 'ثبت پرداخت برای این فاکتور', icon: 'up', onSelect: () => setPaying(i) }]
+          : []
+      }
+      renderForm={(p) => <InvoiceForm {...p} />}
+    >
+      {paying && <PayoutForm invoice={paying} onClose={() => setPaying(null)} />}
+    </RecordList>
+  );
+}
+
+/* ---------------------------------------------------------------- payouts */
+
+export function PayoutList({ customerId }: { customerId?: number }) {
+  const columns: Column<Payout>[] = withCustomer(customerId, [
+    {
+      key: 'supplier',
+      header: 'دریافت‌کننده',
+      mobile: customerId ? 'title' : 'meta',
+      cell: (p) => p.supplierName,
+    },
+    { key: 'date', header: 'تاریخ', cell: (p) => <DateCell iso={p.occurredOn} /> },
+    { key: 'invoice', header: 'فاکتور', cell: (p) => <Code>{p.invoiceNumber}</Code> },
+    {
+      key: 'amount',
+      header: 'مبلغ',
+      mobile: 'side',
+      cell: (p) => <Money minor={p.amountMinor} currency={p.currency} />,
+    },
+    { key: 'ref', header: 'شمارهٔ پیگیری', mobile: 'hide', cell: (p) => <Code>{p.reference}</Code> },
+    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (p) => <Clip count={p.attachmentCount} /> },
+    { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (p) => <Muted>{p.createdByName}</Muted> },
+  ]);
+  return (
+    <RecordList
+      kind="payouts"
+      section="payouts"
+      noun="پرداخت"
+      icon="up"
+      supplierFilter
+      customerId={customerId}
+      columns={columns}
+      describe={(p) => (
+        <>
+          <Money minor={p.amountMinor} currency={p.currency} /> به {p.supplierName} · {p.customerName}
+        </>
+      )}
+      renderForm={(p) => <PayoutForm {...p} />}
+    />
+  );
+}
+
+function Muted({ children }: { children: ReactNode }) {
+  return <span className="text-muted">{children ?? '—'}</span>;
+}
+
+function Note({ text }: { text: string | null }) {
+  if (!text) return <span className="text-muted">—</span>;
+  return (
+    <span className="block max-w-[220px] truncate text-muted" title={text}>
+      {text}
+    </span>
+  );
+}

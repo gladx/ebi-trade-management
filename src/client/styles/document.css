@@ -1,0 +1,8 @@
+/*
+ * Stylesheet of the server-rendered PDF documents: Tailwind with the app's tokens, scanning only the
+ * components those documents use. Compiled at build time by src/server/documents/css.macro.ts.
+ */
+@import 'tailwindcss' source(none);
+@source '../components/StatementDocument.tsx';
+@source '../../server/documents/index.tsx';
+@import './tokens.css';

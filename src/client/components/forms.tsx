@@ -1,0 +1,968 @@
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import type { ZodType } from 'zod';
+
+import type {
+  AttachmentEntity,
+  Customer,
+  Deposit,
+  Havaleh,
+  Invoice,
+  Payout,
+  Supplier,
+} from '../../shared/api-types';
+import { type FixedSide, havalehCounterpart, type HavalehStatus } from '../../shared/balance';
+import { BASE_CURRENCY, currencyLabel, currencyName } from '../../shared/currencies';
+import { formatMoney, todayISO } from '../../shared/format';
+import {
+  customerInput,
+  depositInput,
+  havalehInput,
+  invoiceInput,
+  payoutInput,
+  supplierInput,
+} from '../../shared/schemas';
+import { errorMessage } from '../lib/api';
+import { apiFieldErrors, zodErrors } from '../lib/forms';
+import { useAuthedMe, useCan } from '../lib/me';
+import {
+  type RecordKind,
+  useInvoiceOptions,
+  useLookup,
+  useSaveCustomer,
+  useSaveRecord,
+  useSaveSupplier,
+  useUploadAttachments,
+} from '../lib/queries';
+import { useSettings } from '../lib/settings';
+import { Button } from '../ui/Button';
+import { Banner } from '../ui/display';
+import { Field, Segmented, Textarea, TextInput } from '../ui/form';
+import { Dialog } from '../ui/overlay';
+import { toast, toastError } from '../ui/toast';
+import { Attachments, PendingFiles } from './Attachments';
+import { AmountInput, CurrencyPicker, DatePicker, type Option, OptionPicker, useAmountText } from './pickers';
+
+type Errors = Record<string, string>;
+
+/** Field errors of a form: from the shared Zod schema before sending, from the server after. */
+function useErrors() {
+  const [errors, setErrors] = useState<Errors>({});
+  const [general, setGeneral] = useState<string | null>(null);
+  return {
+    errors,
+    general,
+    clear: () => {
+      setErrors({});
+      setGeneral(null);
+    },
+    /** Validates `input`; false (and the errors shown) when it does not pass. */
+    check: (schema: ZodType, input: unknown) => {
+      const parsed = schema.safeParse(input);
+      setGeneral(null);
+      setErrors(parsed.success ? {} : zodErrors(parsed.error));
+      return parsed.success;
+    },
+    fail: (err: unknown) => {
+      const fields = apiFieldErrors(err);
+      setErrors(fields ?? {});
+      setGeneral(fields ? null : errorMessage(err));
+    },
+  };
+}
+
+function FormDialog({
+  title,
+  onClose,
+  onSubmit,
+  saving,
+  submitLabel,
+  extraAction,
+  general,
+  children,
+  width,
+}: {
+  title: string;
+  onClose: () => void;
+  onSubmit: () => void;
+  saving: boolean;
+  submitLabel: string;
+  extraAction?: ReactNode;
+  general: string | null;
+  children: ReactNode;
+  width?: number;
+}) {
+  const formId = useId();
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={title}
+      width={width}
+      footer={
+        <>
+          <Button type="submit" form={formId} loading={saving}>
+            {submitLabel}
+          </Button>
+          {extraAction}
+          <Button variant="ghost" onClick={onClose}>
+            انصراف
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        {general && <Banner tone="neg">{general}</Banner>}
+        {children}
+      </form>
+    </Dialog>
+  );
+}
+
+const twoCols = 'grid grid-cols-1 gap-4 sm:grid-cols-2';
+
+/** Customers for a picker: disabled ones only stay when they are the record's own. */
+function useCustomerOptions(): Option[] {
+  const lookup = useLookup();
+  return (lookup.data?.customers ?? []).map((c) => ({
+    id: c.id,
+    label: c.name,
+    hint: `کد ${c.code}`,
+    keywords: c.code,
+    disabled: c.disabled,
+  }));
+}
+
+function useSupplierOptions(): Option[] {
+  const lookup = useLookup();
+  return (lookup.data?.suppliers ?? []).map((s) => ({ id: s.id, label: s.name, disabled: s.disabled }));
+}
+
+/** Receipts of the record being edited, or the files chosen for a new one. */
+function Receipts({
+  entity,
+  recordId,
+  canEdit,
+  files,
+  onFiles,
+}: {
+  entity: AttachmentEntity;
+  recordId: number | undefined;
+  canEdit: boolean;
+  files: File[];
+  onFiles: (files: File[]) => void;
+}) {
+  return recordId ? (
+    <Attachments entity={entity} entityId={recordId} canEdit={canEdit} />
+  ) : (
+    <PendingFiles files={files} onChange={onFiles} />
+  );
+}
+
+/** Saves a money record, then uploads the receipts chosen for a new one. */
+function useSaveWithReceipts<K extends RecordKind>(kind: K, entity: AttachmentEntity) {
+  const save = useSaveRecord(kind);
+  const upload = useUploadAttachments(entity);
+  return {
+    saving: save.isPending || upload.isPending,
+    run: async (
+      { id, input, files }: { id?: number; input: Parameters<typeof save.mutateAsync>[0]['input']; files: File[] },
+      done: () => void,
+      fail: (err: unknown) => void,
+    ) => {
+      let saved: { id: number };
+      try {
+        saved = await save.mutateAsync({ id, input });
+      } catch (err) {
+        fail(err);
+        return;
+      }
+      if (files.length > 0) {
+        try {
+          await upload.mutateAsync({ entityId: saved.id, files });
+        } catch (err) {
+          // The record is saved; only its receipts are missing.
+          toastError(`ثبت شد، اما پیوست رسید انجام نشد: ${errorMessage(err)}`);
+          done();
+          return;
+        }
+      }
+      toast({ message: id ? 'تغییرات ذخیره شد' : 'ثبت شد' });
+      done();
+    },
+  };
+}
+
+/* ---------------------------------------------------------------- customer, supplier */
+
+export function CustomerForm({ record, onClose }: { record?: Customer | null; onClose: () => void }) {
+  const save = useSaveCustomer();
+  const f = useErrors();
+  const [code, setCode] = useState(record?.code ?? '');
+  const [name, setName] = useState(record?.name ?? '');
+  const [phone, setPhone] = useState(record?.phone ?? '');
+  const [note, setNote] = useState(record?.note ?? '');
+
+  function submit() {
+    const input = { code, name, phone, note };
+    if (!f.check(customerInput, input)) return;
+    save.mutate(
+      { id: record?.id, input },
+      {
+        onSuccess: () => {
+          toast({ message: record ? 'مشتری ویرایش شد' : 'مشتری ثبت شد' });
+          onClose();
+        },
+        onError: f.fail,
+      },
+    );
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش مشتری' : 'مشتری جدید'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={save.isPending}
+      submitLabel={record ? 'ذخیره' : 'ثبت مشتری'}
+      general={f.general}
+      width={560}
+    >
+      <div className={twoCols}>
+        <Field label="نام مشتری" required error={f.errors.name}>
+          <TextInput
+            value={name}
+            invalid={!!f.errors.name}
+            onChange={(e) => setName(e.target.value)}
+            data-autofocus
+          />
+        </Field>
+        <Field label="کد مشتری" required error={f.errors.code} hint="روی صورتحساب چاپ می‌شود؛ مثل ۷۴۰">
+          <TextInput value={code} dir="ltr" invalid={!!f.errors.code} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="تلفن" optional error={f.errors.phone}>
+        <TextInput
+          value={phone}
+          dir="ltr"
+          inputMode="tel"
+          invalid={!!f.errors.phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </Field>
+      <Field label="یادداشت" optional error={f.errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormDialog>
+  );
+}
+
+export function SupplierForm({ record, onClose }: { record?: Supplier | null; onClose: () => void }) {
+  const save = useSaveSupplier();
+  const f = useErrors();
+  const [name, setName] = useState(record?.name ?? '');
+  const [note, setNote] = useState(record?.note ?? '');
+
+  function submit() {
+    const input = { name, note };
+    if (!f.check(supplierInput, input)) return;
+    save.mutate(
+      { id: record?.id, input },
+      {
+        onSuccess: () => {
+          toast({ message: record ? 'فروشنده ویرایش شد' : 'فروشنده ثبت شد' });
+          onClose();
+        },
+        onError: f.fail,
+      },
+    );
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش فروشنده' : 'فروشندهٔ جدید'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={save.isPending}
+      submitLabel={record ? 'ذخیره' : 'ثبت فروشنده'}
+      general={f.general}
+      width={520}
+    >
+      <Field label="نام فروشنده یا دریافت‌کننده" required error={f.errors.name}>
+        <TextInput value={name} invalid={!!f.errors.name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="یادداشت" optional error={f.errors.note} hint="شمارهٔ حساب، شهر، کالا…">
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormDialog>
+  );
+}
+
+/* ---------------------------------------------------------------- deposit */
+
+export function DepositForm({
+  record,
+  customerId,
+  onClose,
+}: {
+  record?: Deposit | null;
+  /** Opened from a customer's page: the customer is set and fixed. */
+  customerId?: number;
+  onClose: () => void;
+}) {
+  const can = useCan();
+  const f = useErrors();
+  const amounts = useAmountText();
+  const customers = useCustomerOptions();
+  const saver = useSaveWithReceipts('deposits', 'deposit');
+  const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
+  const [occurredOn, setOccurredOn] = useState(record?.occurredOn ?? todayISO());
+  const [currency, setCurrency] = useState(record?.currency ?? BASE_CURRENCY);
+  const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? BASE_CURRENCY));
+  const [trackingCode, setTrackingCode] = useState(record?.trackingCode ?? '');
+  const [note, setNote] = useState(record?.note ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+
+  function submit(next: boolean) {
+    const input = {
+      customerId: customer as number,
+      occurredOn,
+      currency,
+      amountMinor: amounts.toMinor(amount, currency) as number,
+      trackingCode,
+      note,
+    };
+    if (!f.check(depositInput, input)) return;
+    saver.run(
+      { id: record?.id, input, files },
+      () => {
+        if (!next) return onClose();
+        // «ثبت و بعدی»: the same customer and day, ready for the next slip.
+        setAmount('');
+        setTrackingCode('');
+        setNote('');
+        setFiles([]);
+        f.clear();
+      },
+      f.fail,
+    );
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش واریزی' : 'ثبت واریزی'}
+      onClose={onClose}
+      onSubmit={() => submit(false)}
+      saving={saver.saving}
+      submitLabel={record ? 'ذخیره' : 'ثبت واریزی'}
+      extraAction={
+        !record && (
+          <Button variant="tonal" loading={saver.saving} onClick={() => submit(true)}>
+            ثبت و بعدی
+          </Button>
+        )
+      }
+      general={f.general}
+    >
+      <Field label="مشتری" required error={f.errors.customerId}>
+        <OptionPicker
+          options={customers}
+          value={customer}
+          onChange={setCustomer}
+          disabled={!!customerId && !record}
+          invalid={!!f.errors.customerId}
+          placeholder="انتخاب مشتری…"
+          searchPlaceholder="نام یا کد مشتری"
+          icon="user"
+        />
+      </Field>
+      <div className={twoCols}>
+        <Field label="تاریخ واریز" required error={f.errors.occurredOn}>
+          <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
+        </Field>
+        <Field label="ارز" hint="واریز بانکی تومان است؛ برای دریافت نقدی، ارز آن را انتخاب کنید.">
+          <CurrencyPicker
+            toman
+            value={currency}
+            onChange={(c) => {
+              if (!c) return;
+              setCurrency(c);
+              setAmount('');
+            }}
+          />
+        </Field>
+      </div>
+      <div className={twoCols}>
+        <Field label="مبلغ" required error={f.errors.amountMinor}>
+          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+        </Field>
+        <Field label="کد پیگیری" optional error={f.errors.trackingCode} hint="صفر ابتدای کد حفظ می‌شود.">
+          <TextInput
+            value={trackingCode}
+            dir="ltr"
+            inputMode="numeric"
+            autoComplete="off"
+            onChange={(e) => setTrackingCode(e.target.value)}
+          />
+        </Field>
+      </div>
+      <Field label="یادداشت" optional error={f.errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <Receipts
+        entity="deposit"
+        recordId={record?.id}
+        canEdit={can('deposits', 'edit')}
+        files={files}
+        onFiles={setFiles}
+      />
+    </FormDialog>
+  );
+}
+
+/* ---------------------------------------------------------------- havaleh */
+
+export function HavalehForm({
+  record,
+  customerId,
+  onClose,
+}: {
+  record?: Havaleh | null;
+  customerId?: number;
+  onClose: () => void;
+}) {
+  const can = useCan();
+  const { org } = useAuthedMe();
+  const s = useSettings();
+  const f = useErrors();
+  const amounts = useAmountText();
+  const customers = useCustomerOptions();
+  const saver = useSaveWithReceipts('havalehs', 'havaleh');
+  const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
+  const [occurredOn, setOccurredOn] = useState(record?.occurredOn ?? todayISO());
+  const [currency, setCurrency] = useState(record?.currency ?? org.currencies[0] ?? 'CNY');
+  const [status, setStatus] = useState<HavalehStatus>(record?.status ?? 'closed');
+  const [fixedSide, setFixedSide] = useState<FixedSide>(record?.fixedSide ?? 'foreign');
+  const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? currency));
+  const [rate, setRate] = useState(amounts.toText(record?.rateRials, BASE_CURRENCY));
+  const [base, setBase] = useState(amounts.toText(record?.baseAmountMinor, BASE_CURRENCY));
+  const [note, setNote] = useState(record?.note ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+  /** The derived side was typed over: stop recomputing it. An existing record keeps what was saved. */
+  const [manual, setManual] = useState(!!record);
+
+  const amountMinor = amounts.toMinor(amount, currency);
+  const rateRials = amounts.toMinor(rate, BASE_CURRENCY);
+  const baseMinor = amounts.toMinor(base, BASE_CURRENCY);
+  const typedMinor = fixedSide === 'foreign' ? amountMinor : baseMinor;
+  const suggested =
+    typedMinor && rateRials ? havalehCounterpart(fixedSide, typedMinor, rateRials, currency) : null;
+  const derivedMinor = fixedSide === 'foreign' ? baseMinor : amountMinor;
+  const derivedCurrency = fixedSide === 'foreign' ? BASE_CURRENCY : currency;
+  const differs = manual && suggested !== null && derivedMinor !== null && derivedMinor !== suggested;
+
+  /** Refill the derived side from the typed one and the rate. */
+  function derive(next: { side?: FixedSide; typed?: string; rate?: string; currency?: string }) {
+    const side = next.side ?? fixedSide;
+    const cur = next.currency ?? currency;
+    const typedText = next.typed ?? (side === 'foreign' ? amount : base);
+    const typed = amounts.toMinor(typedText, side === 'foreign' ? cur : BASE_CURRENCY);
+    const r = amounts.toMinor(next.rate ?? rate, BASE_CURRENCY);
+    const value = typed && r ? havalehCounterpart(side, typed, r, cur) : null;
+    const text = amounts.toText(value, side === 'foreign' ? BASE_CURRENCY : cur);
+    if (side === 'foreign') setBase(text);
+    else setAmount(text);
+  }
+
+  const setTyped = (text: string) => {
+    if (fixedSide === 'foreign') setAmount(text);
+    else setBase(text);
+    if (!manual) derive({ typed: text });
+  };
+  const setDerived = (text: string) => {
+    if (fixedSide === 'foreign') setBase(text);
+    else setAmount(text);
+    setManual(true);
+  };
+
+  function submit() {
+    const input = {
+      customerId: customer as number,
+      occurredOn,
+      currency,
+      status,
+      fixedSide,
+      amountMinor: amountMinor ?? 0,
+      rateRials: rateRials || null,
+      baseAmountMinor: baseMinor ?? 0,
+      note,
+    };
+    if (!f.check(havalehInput, input)) return;
+    saver.run({ id: record?.id, input, files }, onClose, f.fail);
+  }
+
+  const foreignField = (
+    <Field
+      key="foreign"
+      label={`مبلغ ${currencyName(currency)}`}
+      required={status === 'closed' || fixedSide === 'foreign'}
+      error={f.errors.amountMinor}
+      hint={fixedSide === 'toman' ? 'از مبلغ تومانی و نرخ محاسبه می‌شود؛ قابل تغییر است.' : undefined}
+    >
+      <AmountInput
+        value={amount}
+        onChange={fixedSide === 'foreign' ? setTyped : setDerived}
+        currency={currency}
+        invalid={!!f.errors.amountMinor}
+      />
+    </Field>
+  );
+  const tomanField = (
+    <Field
+      key="toman"
+      label="معادل تومان"
+      required={status === 'closed' || fixedSide === 'toman'}
+      error={f.errors.baseAmountMinor}
+      hint={fixedSide === 'foreign' ? 'از مبلغ ارزی و نرخ محاسبه می‌شود؛ قابل تغییر است.' : undefined}
+    >
+      <AmountInput
+        value={base}
+        onChange={fixedSide === 'toman' ? setTyped : setDerived}
+        currency={BASE_CURRENCY}
+        invalid={!!f.errors.baseAmountMinor}
+        suffix="تومان"
+      />
+    </Field>
+  );
+  const rateField = (
+    <Field
+      key="rate"
+      label={`نرخ هر ${currencyName(currency)}`}
+      required={status === 'closed'}
+      error={f.errors.rateRials}
+    >
+      <AmountInput
+        value={rate}
+        onChange={(text) => {
+          setRate(text);
+          if (!manual) derive({ rate: text });
+        }}
+        currency={BASE_CURRENCY}
+        invalid={!!f.errors.rateRials}
+        suffix="تومان"
+      />
+    </Field>
+  );
+
+  return (
+    <FormDialog
+      title={record ? `ویرایش حوالهٔ ${record.seq}` : 'ثبت حواله'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={saver.saving}
+      submitLabel={record ? 'ذخیره' : status === 'closed' ? 'ثبت و بستن حواله' : 'ثبت حوالهٔ باز'}
+      general={f.general}
+    >
+      <Field label="مشتری" required error={f.errors.customerId}>
+        <OptionPicker
+          options={customers}
+          value={customer}
+          onChange={setCustomer}
+          disabled={!!customerId && !record}
+          invalid={!!f.errors.customerId}
+          placeholder="انتخاب مشتری…"
+          searchPlaceholder="نام یا کد مشتری"
+          icon="user"
+        />
+      </Field>
+      <div className={twoCols}>
+        <Field label={status === 'closed' ? 'تاریخ بسته‌شدن' : 'تاریخ ثبت'} required error={f.errors.occurredOn}>
+          <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
+        </Field>
+        <Field label="ارز حواله" required error={f.errors.currency}>
+          <CurrencyPicker
+            value={currency}
+            invalid={!!f.errors.currency}
+            onChange={(c) => {
+              if (!c) return;
+              setCurrency(c);
+              setAmount('');
+              if (fixedSide === 'toman' && !manual) derive({ currency: c });
+            }}
+          />
+        </Field>
+      </div>
+      <Field label="وضعیت">
+        <Segmented
+          aria-label="وضعیت حواله"
+          value={status}
+          onValueChange={setStatus}
+          options={[
+            { value: 'closed', label: 'بسته شد', icon: 'checkCircle' },
+            { value: 'open', label: 'باز (نرخ هنوز بسته نشده)', icon: 'clock' },
+          ]}
+        />
+      </Field>
+      <Field label="کدام مبلغ ثابت است؟">
+        <Segmented
+          aria-label="مبلغ ثابت"
+          value={fixedSide}
+          onValueChange={(side) => {
+            setFixedSide(side);
+            setManual(false);
+            derive({ side });
+          }}
+          options={[
+            { value: 'foreign', label: `مبلغ ${currencyName(currency)}` },
+            { value: 'toman', label: 'مبلغ تومانی' },
+          ]}
+        />
+      </Field>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {fixedSide === 'foreign' ? [foreignField, rateField, tomanField] : [tomanField, rateField, foreignField]}
+      </div>
+      {differs && suggested !== null && (
+        <Banner
+          tone="warn"
+          center
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setManual(false);
+                derive({});
+              }}
+            >
+              محاسبهٔ دوباره
+            </Button>
+          }
+        >
+          با این نرخ {formatMoney(suggested, derivedCurrency, s, 'none')} می‌شود.
+        </Banner>
+      )}
+      <Field label="یادداشت" optional error={f.errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <Receipts
+        entity="havaleh"
+        recordId={record?.id}
+        canEdit={can('havalehs', 'edit')}
+        files={files}
+        onFiles={setFiles}
+      />
+    </FormDialog>
+  );
+}
+
+/* ---------------------------------------------------------------- invoice */
+
+export function InvoiceForm({
+  record,
+  customerId,
+  onClose,
+}: {
+  record?: Invoice | null;
+  customerId?: number;
+  onClose: () => void;
+}) {
+  const can = useCan();
+  const { org } = useAuthedMe();
+  const f = useErrors();
+  const amounts = useAmountText();
+  const customers = useCustomerOptions();
+  const suppliers = useSupplierOptions();
+  const saver = useSaveWithReceipts('invoices', 'invoice');
+  const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
+  const [supplier, setSupplier] = useState<number | null>(record?.supplierId ?? null);
+  const [number, setNumber] = useState(record?.number ?? '');
+  const [issuedOn, setIssuedOn] = useState(record?.issuedOn ?? todayISO());
+  const [currency, setCurrency] = useState(record?.currency ?? org.currencies[0] ?? 'CNY');
+  const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? currency));
+  const [note, setNote] = useState(record?.note ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+  /** Payouts point at it: its customer, supplier and currency stay. */
+  const bound = !!record && record.paidMinor > 0;
+
+  function submit() {
+    const input = {
+      customerId: customer as number,
+      supplierId: supplier as number,
+      number,
+      issuedOn,
+      currency,
+      amountMinor: amounts.toMinor(amount, currency) as number,
+      note,
+    };
+    if (!f.check(invoiceInput, input)) return;
+    saver.run({ id: record?.id, input, files }, onClose, f.fail);
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش فاکتور' : 'ثبت فاکتور'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={saver.saving}
+      submitLabel={record ? 'ذخیره' : 'ثبت فاکتور'}
+      general={f.general}
+    >
+      {bound && (
+        <Banner tone="pri">برای این فاکتور پرداخت ثبت شده است؛ مشتری، فروشنده و ارز آن ثابت می‌ماند.</Banner>
+      )}
+      <div className={twoCols}>
+        <Field label="مشتری" required error={f.errors.customerId}>
+          <OptionPicker
+            options={customers}
+            value={customer}
+            onChange={setCustomer}
+            disabled={bound || (!!customerId && !record)}
+            invalid={!!f.errors.customerId}
+            placeholder="انتخاب مشتری…"
+            searchPlaceholder="نام یا کد مشتری"
+            icon="user"
+          />
+        </Field>
+        <Field label="فروشنده" required error={f.errors.supplierId}>
+          <OptionPicker
+            options={suppliers}
+            value={supplier}
+            onChange={setSupplier}
+            disabled={bound}
+            invalid={!!f.errors.supplierId}
+            placeholder="انتخاب فروشنده…"
+            searchPlaceholder="نام فروشنده"
+            icon="bank"
+          />
+        </Field>
+      </div>
+      <div className={twoCols}>
+        <Field label="شمارهٔ فاکتور" required error={f.errors.number}>
+          <TextInput
+            value={number}
+            dir="ltr"
+            autoComplete="off"
+            invalid={!!f.errors.number}
+            onChange={(e) => setNumber(e.target.value)}
+          />
+        </Field>
+        <Field label="تاریخ فاکتور" required error={f.errors.issuedOn}>
+          <DatePicker value={issuedOn} onChange={(v) => v && setIssuedOn(v)} />
+        </Field>
+      </div>
+      <div className={twoCols}>
+        <Field label="ارز" required error={f.errors.currency}>
+          <CurrencyPicker
+            value={currency}
+            disabled={bound}
+            invalid={!!f.errors.currency}
+            onChange={(c) => {
+              if (!c) return;
+              setCurrency(c);
+              setAmount('');
+            }}
+          />
+        </Field>
+        <Field label="مبلغ فاکتور" required error={f.errors.amountMinor}>
+          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+        </Field>
+      </div>
+      <Field label="شرح" optional error={f.errors.note} hint="کالا، شمارهٔ سفارش…">
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <Receipts
+        entity="invoice"
+        recordId={record?.id}
+        canEdit={can('invoices', 'edit')}
+        files={files}
+        onFiles={setFiles}
+      />
+    </FormDialog>
+  );
+}
+
+/* ---------------------------------------------------------------- payout */
+
+export function PayoutForm({
+  record,
+  customerId,
+  invoice,
+  onClose,
+}: {
+  record?: Payout | null;
+  customerId?: number;
+  /** Opened from an invoice: its customer, supplier and currency are set, the amount is what is left. */
+  invoice?: Invoice | null;
+  onClose: () => void;
+}) {
+  const can = useCan();
+  const { org } = useAuthedMe();
+  const s = useSettings();
+  const f = useErrors();
+  const amounts = useAmountText();
+  const customers = useCustomerOptions();
+  const suppliers = useSupplierOptions();
+  const saver = useSaveWithReceipts('payouts', 'payout');
+  const startCurrency = record?.currency ?? invoice?.currency ?? org.currencies[0] ?? 'CNY';
+  const [customer, setCustomer] = useState<number | null>(
+    record?.customerId ?? invoice?.customerId ?? customerId ?? null,
+  );
+  const [invoiceId, setInvoiceId] = useState<number | null>(record?.invoiceId ?? invoice?.id ?? null);
+  const [supplier, setSupplier] = useState<number | null>(record?.supplierId ?? invoice?.supplierId ?? null);
+  const [occurredOn, setOccurredOn] = useState(record?.occurredOn ?? todayISO());
+  const [currency, setCurrency] = useState(startCurrency);
+  const [amount, setAmount] = useState(
+    amounts.toText(
+      record?.amountMinor ?? (invoice ? Math.max(invoice.amountMinor - invoice.paidMinor, 0) : null),
+      startCurrency,
+    ),
+  );
+  const [reference, setReference] = useState(record?.reference ?? '');
+  const [note, setNote] = useState(record?.note ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+
+  const invoices = useInvoiceOptions(customer ?? undefined).data ?? [];
+  const chosen = invoices.find((i) => i.id === invoiceId);
+  const invoiceOptions: Option[] = invoices.map((i) => ({
+    id: i.id,
+    label: `${i.number} · ${i.supplierName}`,
+    hint: `مانده ${formatMoney(Math.max(i.amountMinor - i.paidMinor, 0), i.currency, s, 'none')}`,
+  }));
+
+  function pickInvoice(id: number | null) {
+    setInvoiceId(id);
+    const inv = invoices.find((i) => i.id === id);
+    if (!inv) return;
+    setSupplier(inv.supplierId);
+    setCurrency(inv.currency);
+    // What is left to pay, unless an amount is already typed in the same currency.
+    if (!amount.trim() || inv.currency !== currency) {
+      setAmount(amounts.toText(Math.max(inv.amountMinor - inv.paidMinor, 0), inv.currency));
+    }
+  }
+
+  function submit() {
+    const input = {
+      customerId: customer as number,
+      supplierId: supplier as number,
+      invoiceId,
+      occurredOn,
+      currency,
+      amountMinor: amounts.toMinor(amount, currency) as number,
+      reference,
+      note,
+    };
+    if (!f.check(payoutInput, input)) return;
+    saver.run({ id: record?.id, input, files }, onClose, f.fail);
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش پرداخت ارزی' : 'ثبت پرداخت ارزی'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={saver.saving}
+      submitLabel={record ? 'ذخیره' : 'ثبت پرداخت'}
+      general={f.general}
+    >
+      <Field label="مشتری" required error={f.errors.customerId}>
+        <OptionPicker
+          options={customers}
+          value={customer}
+          onChange={(id) => {
+            setCustomer(id);
+            setInvoiceId(null);
+          }}
+          disabled={!record && (!!customerId || !!invoice)}
+          invalid={!!f.errors.customerId}
+          placeholder="انتخاب مشتری…"
+          searchPlaceholder="نام یا کد مشتری"
+          icon="user"
+        />
+      </Field>
+      <Field
+        label="فاکتور"
+        optional
+        error={f.errors.invoiceId}
+        hint={
+          customer
+            ? invoices.length === 0
+              ? 'برای این مشتری فاکتوری ثبت نشده است.'
+              : 'با انتخاب فاکتور، فروشنده و ارز از آن گرفته می‌شود.'
+            : 'ابتدا مشتری را انتخاب کنید.'
+        }
+      >
+        <OptionPicker
+          options={invoiceOptions}
+          value={invoiceId}
+          onChange={pickInvoice}
+          disabled={!customer || invoices.length === 0}
+          invalid={!!f.errors.invoiceId}
+          placeholder="بدون فاکتور"
+          clearable="بدون فاکتور"
+          searchPlaceholder="شمارهٔ فاکتور یا فروشنده"
+          icon="file"
+        />
+      </Field>
+      <div className={twoCols}>
+        <Field label="دریافت‌کننده" required error={f.errors.supplierId}>
+          <OptionPicker
+            options={suppliers}
+            value={supplier}
+            onChange={setSupplier}
+            disabled={!!chosen}
+            invalid={!!f.errors.supplierId}
+            placeholder="انتخاب فروشنده…"
+            searchPlaceholder="نام فروشنده"
+            icon="bank"
+          />
+        </Field>
+        <Field label="تاریخ پرداخت" required error={f.errors.occurredOn}>
+          <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
+        </Field>
+      </div>
+      <div className={twoCols}>
+        <Field label="ارز" required error={f.errors.currency}>
+          <CurrencyPicker
+            value={currency}
+            disabled={!!chosen}
+            invalid={!!f.errors.currency}
+            onChange={(c) => {
+              if (!c) return;
+              setCurrency(c);
+              setAmount('');
+            }}
+          />
+        </Field>
+        <Field label={`مبلغ (${currencyLabel(currency)})`} required error={f.errors.amountMinor}>
+          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+        </Field>
+      </div>
+      <Field label="شمارهٔ پیگیری" optional error={f.errors.reference}>
+        <TextInput
+          value={reference}
+          dir="ltr"
+          autoComplete="off"
+          onChange={(e) => setReference(e.target.value)}
+        />
+      </Field>
+      <Field label="یادداشت" optional error={f.errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <Receipts
+        entity="payout"
+        recordId={record?.id}
+        canEdit={can('payouts', 'edit')}
+        files={files}
+        onFiles={setFiles}
+      />
+    </FormDialog>
+  );
+}

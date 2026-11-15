@@ -1,0 +1,161 @@
+@import 'tailwindcss';
+@import './fonts.css';
+@import './tokens.css';
+
+/* Dark mode is a class on <html>, set from the user's theme setting (light / dark / system). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Safe areas. Installed on the home screen (iOS), the page runs under the status bar and the home
+ * indicator, so anything pinned to the top or bottom adds the insets (0 in a browser tab).
+ * `--tabbar-h` is the mobile tab bar's height (1px border + 6px + 55px items + bottom padding); the
+ * floating «ثبت تراکنش» button, the toasts and the page padding are measured from it.
+ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-pb: max(20px, var(--safe-bottom));
+  --tabbar-h: calc(62px + var(--tabbar-pb));
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    text-align: start;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ul,
+  ol {
+    margin: 0;
+    padding: 0;
+  }
+  ul,
+  ol {
+    list-style: none;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+  a {
+    color: var(--primary);
+    text-decoration: none;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  /* iOS zooms into a focused field under 16px and stays zoomed, which an installed app can't undo. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: max(16px, 1em);
+    }
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 3px solid var(--primary-soft);
+    outline-offset: 0;
+    box-shadow: 0 0 0 1.5px var(--primary);
+  }
+  /* `dir="ltr"` inputs (email, @handle, card number) must win over the inherited rtl direction. */
+  input[dir='ltr'] {
+    direction: ltr;
+  }
+}
+
+/*
+ * Overlay motion (ui/overlay.tsx). Sheets rise from the bottom edge on the iOS sheet curve and slide back
+ * down a little faster; desktop modals rise a few pixels as they fade. Exits hold their last frame
+ * (`forwards`) until Radix unmounts them on `animationend`.
+ */
+@theme {
+  --animate-scrim-in: zk-fade 0.3s ease-out;
+  --animate-scrim-out: zk-fade-out 0.22s ease-in forwards;
+  --animate-sheet-in: zk-sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-sheet-out: zk-sheet-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-modal-in: zk-modal-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-modal-out: zk-modal-out 0.16s ease-in forwards;
+}
+
+@keyframes zk-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes zk-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes zk-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes zk-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes zk-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+}
+@keyframes zk-modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+/* Statements and print routes are always A4 paper, light theme. */
+@page {
+  size: A4;
+  margin: 0;
+}
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+}

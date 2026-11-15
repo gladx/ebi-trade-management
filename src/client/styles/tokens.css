@@ -1,0 +1,181 @@
+/* Design tokens (light and dark) and the Tailwind theme built on them. Shared by the app (app.css)
+   and the server-rendered documents (document.css). */
+/* ===== Design tokens · ported 1:1 from design/zekko.css (.zk and .zk.dark) ===== */
+:root,
+.light {
+  --bg: #F5F6F9;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F6;
+  --line: #E1E5EC;
+  --line-strong: #C9D0DC;
+  --field: #8A94A6;
+  --sw-off: #8A94A6;
+  --ink: #151A22;
+  --muted: #566073;
+  --primary: #2447A6;
+  --on-primary: #FFFFFF;
+  --primary-soft: #E8EEFC;
+  --primary-ink: #1D3A86;
+  --pos: #0B7A4B;
+  --pos-bg: #E4F5EB;
+  --pos-line: #B6E2C8;
+  --neg: #B42318;
+  --neg-bg: #FDEBE9;
+  --neg-line: #F5C2BD;
+  --neg-solid: #B42318;
+  --on-neg: #FFFFFF;
+  --warn: #8A5A00;
+  --warn-bg: #FFF3D6;
+  --warn-line: #F1D48A;
+  --scrim: rgba(14,18,24,.5);
+  --toast-bg: #151A22;
+  --toast-ink: #F5F6F9;
+  --toast-act: #A9C0FF;
+  --sh-s: 0 1px 2px rgba(16,24,40,.06);
+  --sh-m: 0 1px 3px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.08);
+  --sh-l: 0 20px 60px rgba(16,24,40,.28);
+  --av1-bg: #E3EBFF;
+  --av1-ink: #1E3A8A;
+  --av2-bg: #FDE8D8;
+  --av2-ink: #8A3B0C;
+  --av3-bg: #E3F4EC;
+  --av3-ink: #0F5E3A;
+  --av4-bg: #F3E4F8;
+  --av4-ink: #6A2584;
+  --av5-bg: #FCE4EC;
+  --av5-ink: #8E1B4A;
+  --av6-bg: #E0EFF4;
+  --av6-ink: #1C5668;
+  color-scheme: light;
+}
+.dark {
+  --bg: #0D1117;
+  --surface: #141A23;
+  --surface-2: #1B2330;
+  --line: #252F40;
+  --line-strong: #344158;
+  --field: #6B7790;
+  --sw-off: #5B6678;
+  --ink: #E8ECF3;
+  --muted: #9BA7BA;
+  --primary: #7C9BF0;
+  --on-primary: #0B1220;
+  --primary-soft: #1B2A52;
+  --primary-ink: #BCCBFA;
+  --pos: #5FD39A;
+  --pos-bg: #10281D;
+  --pos-line: #1F4D37;
+  --neg: #FF8A80;
+  --neg-bg: #35171A;
+  --neg-line: #5E2B2F;
+  --neg-solid: #F87168;
+  --on-neg: #2A0A08;
+  --warn: #F2C35B;
+  --warn-bg: #2E2411;
+  --warn-line: #5C4616;
+  --scrim: rgba(2,6,12,.66);
+  --toast-bg: #E8ECF3;
+  --toast-ink: #141A23;
+  --toast-act: #2447A6;
+  --sh-s: 0 1px 2px rgba(0,0,0,.4);
+  --sh-m: 0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+  --sh-l: 0 20px 60px rgba(0,0,0,.6);
+  --av1-bg: #1E2C55;
+  --av1-ink: #BCCBFA;
+  --av2-bg: #3A2418;
+  --av2-ink: #F5BE98;
+  --av3-bg: #14301F;
+  --av3-ink: #8FDDB4;
+  --av4-bg: #34203D;
+  --av4-ink: #E3B6F2;
+  --av5-bg: #3A1C28;
+  --av5-ink: #F5B3CB;
+  --av6-bg: #16303A;
+  --av6-ink: #9ED4E6;
+  color-scheme: dark;
+}
+
+/* Tailwind reads the tokens through `inline` so utilities resolve per theme at the use site. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #fff;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-field: var(--field);
+  --color-sw-off: var(--sw-off);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-pos: var(--pos);
+  --color-pos-bg: var(--pos-bg);
+  --color-pos-line: var(--pos-line);
+  --color-neg: var(--neg);
+  --color-neg-bg: var(--neg-bg);
+  --color-neg-line: var(--neg-line);
+  --color-neg-solid: var(--neg-solid);
+  --color-on-neg: var(--on-neg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-line: var(--warn-line);
+  --color-scrim: var(--scrim);
+  --color-toast-bg: var(--toast-bg);
+  --color-toast-ink: var(--toast-ink);
+  --color-toast-act: var(--toast-act);
+  --color-av1-bg: var(--av1-bg);
+  --color-av1-ink: var(--av1-ink);
+  --color-av2-bg: var(--av2-bg);
+  --color-av2-ink: var(--av2-ink);
+  --color-av3-bg: var(--av3-bg);
+  --color-av3-ink: var(--av3-ink);
+  --color-av4-bg: var(--av4-bg);
+  --color-av4-ink: var(--av4-ink);
+  --color-av5-bg: var(--av5-bg);
+  --color-av5-ink: var(--av5-ink);
+  --color-av6-bg: var(--av6-bg);
+  --color-av6-ink: var(--av6-ink);
+
+  --shadow-*: initial;
+  --shadow-s: var(--sh-s);
+  --shadow-m: var(--sh-m);
+  --shadow-l: var(--sh-l);
+
+  --font-sans: 'Vazirmatn', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Type scale from DSFoundations: size / line-height / weight. */
+  --text-*: initial;
+  --text-d: 28px;
+  --text-d--line-height: 1.4;
+  --text-d--font-weight: 700;
+  --text-h1: 22px;
+  --text-h1--line-height: 1.45;
+  --text-h1--font-weight: 700;
+  --text-h2: 18px;
+  --text-h2--line-height: 1.5;
+  --text-h2--font-weight: 700;
+  --text-h3: 16px;
+  --text-h3--line-height: 1.55;
+  --text-h3--font-weight: 600;
+  --text-b: 15px;
+  --text-b--line-height: 1.75;
+  --text-s: 13px;
+  --text-s--line-height: 1.7;
+  --text-c: 12px;
+  --text-c--line-height: 1.6;
+
+  --animate-shimmer: zk-shimmer 1.4s linear infinite;
+}
+
+@keyframes zk-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}

@@ -1,0 +1,235 @@
+import type { Balances, FixedSide, HavalehStatus } from './balance';
+import type { UserSettings } from './format';
+import type { Permissions } from './permissions';
+import type { StatementResult } from './statement';
+
+export type ApiErrorBody = { error: { code: string; message: string; fields?: Record<string, string> } };
+
+/* ---------------------------------------------------------------- people */
+
+export type OrgSettings = {
+  orgName: string;
+  /** Havaleh currencies offered in forms, in order (the toman is always there). */
+  currencies: string[];
+};
+
+export type Me = {
+  id: number;
+  name: string;
+  username: string;
+  role: { id: number; name: string; system: boolean };
+  permissions: Permissions;
+  settings: UserSettings;
+  org: OrgSettings;
+};
+
+export type UserItem = {
+  id: number;
+  name: string;
+  username: string;
+  roleId: number;
+  roleName: string;
+  disabledAt: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+
+export type Role = {
+  id: number;
+  name: string;
+  /** The built-in «مدیر»: every permission, cannot be changed or removed. */
+  system: boolean;
+  permissions: Permissions;
+  userCount: number;
+};
+
+/* ---------------------------------------------------------------- activity log */
+
+export const ACTIVITY_ACTIONS = [
+  'login',
+  'login_failed',
+  'logout',
+  'create',
+  'update',
+  'delete',
+  'restore',
+  'disable',
+  'enable',
+  'password',
+  'export',
+  'attach',
+  'detach',
+] as const;
+export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+export const ACTIVITY_ENTITIES = [
+  'session',
+  'user',
+  'role',
+  'settings',
+  'customer',
+  'supplier',
+  'deposit',
+  'havaleh',
+  'invoice',
+  'payout',
+  'statement',
+] as const;
+export type ActivityEntity = (typeof ACTIVITY_ENTITIES)[number];
+
+/** One changed field, already worded for display («مبلغ»: «۱۰۰ IRT» → «۲۰۰ IRT»). */
+export type FieldChange = { label: string; from: string; to: string };
+
+export type ActivityItem = {
+  id: number;
+  userId: number | null;
+  userName: string | null;
+  action: ActivityAction;
+  entity: ActivityEntity;
+  entityId: number | null;
+  summary: string;
+  changes: FieldChange[] | null;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+};
+
+/* ---------------------------------------------------------------- records */
+
+export type Customer = {
+  id: number;
+  code: string;
+  name: string;
+  phone: string | null;
+  note: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+  balances: Balances;
+};
+
+export type Supplier = {
+  id: number;
+  name: string;
+  note: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+};
+
+/** Names for pickers, readable by every signed-in user whatever their role. */
+export type Lookup = {
+  customers: { id: number; code: string; name: string; disabled: boolean }[];
+  suppliers: { id: number; name: string; disabled: boolean }[];
+};
+
+type RecordBase = {
+  id: number;
+  customerId: number;
+  customerName: string;
+  customerCode: string;
+  note: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  attachmentCount: number;
+};
+
+export type Deposit = RecordBase & {
+  occurredOn: string;
+  currency: string;
+  amountMinor: number;
+  trackingCode: string | null;
+};
+
+export type Havaleh = RecordBase & {
+  /** The customer's nth havaleh. */
+  seq: number;
+  occurredOn: string;
+  currency: string;
+  status: HavalehStatus;
+  fixedSide: FixedSide;
+  amountMinor: number;
+  /** Rials per one unit of the currency. */
+  rateRials: number | null;
+  /** Toman value, in rials. */
+  baseAmountMinor: number;
+};
+
+export type Invoice = RecordBase & {
+  supplierId: number;
+  supplierName: string;
+  number: string;
+  issuedOn: string;
+  currency: string;
+  amountMinor: number;
+  paidMinor: number;
+};
+
+export type Payout = RecordBase & {
+  supplierId: number;
+  supplierName: string;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+  occurredOn: string;
+  currency: string;
+  amountMinor: number;
+  reference: string | null;
+};
+
+export type ListResponse<T> = {
+  items: T[];
+  total: number;
+  /** Sum of the live rows matching the filters, per currency. */
+  sums: Record<string, number>;
+};
+
+/** An invoice a payout can be recorded against. */
+export type InvoiceOption = Pick<
+  Invoice,
+  'id' | 'number' | 'supplierId' | 'supplierName' | 'currency' | 'amountMinor' | 'paidMinor'
+>;
+
+export const ATTACHMENT_ENTITIES = ['deposit', 'havaleh', 'invoice', 'payout'] as const;
+export type AttachmentEntity = (typeof ATTACHMENT_ENTITIES)[number];
+
+export type Attachment = {
+  id: number;
+  entity: AttachmentEntity;
+  entityId: number;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+};
+
+/* ---------------------------------------------------------------- statements and reports */
+
+export type StatementData = StatementResult & {
+  orgName: string;
+  customer: { id: number; code: string; name: string };
+  issuedOn: string;
+  note: string | null;
+};
+
+/** A statement someone issued: its period and declared total, to open or download again. */
+export type IssuedStatement = {
+  id: number;
+  customerId: number;
+  from: string | null;
+  to: string;
+  declaredTotalMinor: number | null;
+  note: string | null;
+  issuedByName: string | null;
+  issuedAt: string;
+};
+
+export type BalanceReport = {
+  asOf: string;
+  rows: { id: number; code: string; name: string; disabled: boolean; balances: Balances }[];
+  totals: Balances;
+};
+
+/** Stable avatar hue (1–6) from an id. */
+export function avatarHue(id: number): number {
+  return ((id - 1) % 6) + 1;
+}

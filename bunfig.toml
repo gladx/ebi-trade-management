@@ -1,0 +1,13 @@
+[serve.static]
+plugins = ["bun-plugin-tailwind"]
+env = "BUN_PUBLIC_*"
+
+[test]
+preload = ["./tests/setup.ts"]
+
+# `bun fmt` (Bun's built-in formatter). Same style the code already uses.
+[fmt]
+printWidth = 110
+singleQuote = true
+sortImports = true
+ignorePatterns = ["design/", "drizzle/", "src/shared/currency-data.ts", "IMPLEMENTATION_PROMPT.md"]
