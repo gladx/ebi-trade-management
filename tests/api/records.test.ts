@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { and, eq } from 'drizzle-orm';
 
 import { activityLog, customers, deposits } from '../../src/server/db/schema';
@@ -34,7 +35,11 @@ describe('customers and suppliers', () => {
     const off = await c.patch(`/api/customers/${id}`, { disabled: true });
     expect(off.data.customer.disabledAt).toBeTruthy();
     // New records are refused for a disabled customer.
-    const dep = await c.post('/api/deposits', { customerId: id, occurredOn: today, amountMinor: rials(1000) });
+    const dep = await c.post('/api/deposits', {
+      customerId: id,
+      occurredOn: today,
+      amountMinor: rials(1000),
+    });
     expect(dep.status).toBe(409);
     expect(dep.data.error.code).toBe('CUSTOMER_DISABLED');
     expect(() => t.db.delete(customers).where(eq(customers.id, id)).run()).toThrow();
@@ -102,11 +107,13 @@ describe('deposits', () => {
     expect((await c.post('/api/deposits', { ...base, amountMinor: 15 })).status).toBe(400);
     expect((await c.post('/api/deposits', { ...base, amountMinor: 0 })).status).toBe(400);
     expect((await c.post('/api/deposits', { ...base, amountMinor: -10 })).status).toBe(400);
-    expect((await c.post('/api/deposits', { ...base, occurredOn: '2026-02-31', amountMinor: 10 })).status).toBe(
+    expect(
+      (await c.post('/api/deposits', { ...base, occurredOn: '2026-02-31', amountMinor: 10 })).status,
+    ).toBe(400);
+    expect((await c.post('/api/deposits', { ...base, currency: 'ZZZ', amountMinor: 10 })).status).toBe(400);
+    expect((await c.post('/api/deposits', { ...base, customerId: 999_999, amountMinor: 10 })).status).toBe(
       400,
     );
-    expect((await c.post('/api/deposits', { ...base, currency: 'ZZZ', amountMinor: 10 })).status).toBe(400);
-    expect((await c.post('/api/deposits', { ...base, customerId: 999_999, amountMinor: 10 })).status).toBe(400);
     // Cash in a foreign currency keeps its decimals.
     const cash = await c.post('/api/deposits', { ...base, currency: 'CNY', amountMinor: 1_050 });
     expect(cash.status).toBe(201);
@@ -117,9 +124,24 @@ describe('deposits', () => {
     const a = (await c.post('/api/customers', { code: 'D3', name: 'الف' })).data.customer;
     const b = (await c.post('/api/customers', { code: 'D4', name: 'ب' })).data.customer;
     const yesterday = addDaysISO(today, -1);
-    await c.post('/api/deposits', { customerId: a.id, occurredOn: yesterday, amountMinor: rials(10), trackingCode: '111' });
-    await c.post('/api/deposits', { customerId: a.id, occurredOn: today, amountMinor: rials(20), trackingCode: '222' });
-    await c.post('/api/deposits', { customerId: b.id, occurredOn: today, amountMinor: rials(40), trackingCode: '333' });
+    await c.post('/api/deposits', {
+      customerId: a.id,
+      occurredOn: yesterday,
+      amountMinor: rials(10),
+      trackingCode: '111',
+    });
+    await c.post('/api/deposits', {
+      customerId: a.id,
+      occurredOn: today,
+      amountMinor: rials(20),
+      trackingCode: '222',
+    });
+    await c.post('/api/deposits', {
+      customerId: b.id,
+      occurredOn: today,
+      amountMinor: rials(40),
+      trackingCode: '333',
+    });
 
     const mine = (await c.get(`/api/deposits?customerId=${a.id}`)).data;
     expect(mine.total).toBe(2);
@@ -148,7 +170,11 @@ describe('havalehs and balances', () => {
     const c = await admin(t);
     const customer = (await c.post('/api/customers', { code: 'H1', name: 'مشتری حواله' })).data.customer;
     const balances = async () => (await c.get(`/api/customers/${customer.id}`)).data.customer.balances;
-    await c.post('/api/deposits', { customerId: customer.id, occurredOn: today, amountMinor: rials(900_000_000) });
+    await c.post('/api/deposits', {
+      customerId: customer.id,
+      occurredOn: today,
+      amountMinor: rials(900_000_000),
+    });
     expect(await balances()).toEqual({ IRR: rials(900_000_000) });
 
     const open = await c.post('/api/havalehs', {
@@ -277,7 +303,9 @@ describe('invoices and payouts', () => {
     // Without an invoice it is a plain payment to the supplier.
     const loose = await pay(fen(34_600), { supplierId: mehran.id, invoiceId: null });
     expect(loose.status).toBe(201);
-    expect((await c.get(`/api/customers/${customer.id}`)).data.customer.balances).toEqual({ CNY: -fen(160_400) });
+    expect((await c.get(`/api/customers/${customer.id}`)).data.customer.balances).toEqual({
+      CNY: -fen(160_400),
+    });
     expect((await c.get(`/api/payouts?customerId=${customer.id}`)).data.sums.CNY).toBe(fen(160_400));
     expect((await c.get(`/api/payouts?invoiceId=${inv.id}`)).data.total).toBe(2);
 
@@ -308,14 +336,19 @@ describe('receipts', () => {
       await c.post('/api/deposits', { customerId: customer.id, occurredOn: today, amountMinor: rials(5) })
     ).data.deposit;
 
-    const bad = await c.post(`/api/attachments/deposit/${dep.id}`, upload('x.png', new Uint8Array([1, 2, 3])));
+    const bad = await c.post(
+      `/api/attachments/deposit/${dep.id}`,
+      upload('x.png', new Uint8Array([1, 2, 3])),
+    );
     expect(bad.status).toBe(400);
     const made = await c.post(`/api/attachments/deposit/${dep.id}`, upload('fish.png', PNG, 'text/plain'));
     expect(made.status).toBe(201);
     const a = made.data.attachments[0];
     expect(a.mime).toBe('image/png');
     expect((await c.get(`/api/deposits/${dep.id}`)).data.deposit.attachmentCount).toBe(1);
-    expect((await c.get(`/api/attachments?entity=deposit&entityId=${dep.id}`)).data.attachments).toHaveLength(1);
+    expect((await c.get(`/api/attachments?entity=deposit&entityId=${dep.id}`)).data.attachments).toHaveLength(
+      1,
+    );
 
     const file = await c.get(`/api/attachments/${a.id}`);
     expect(file.res.headers.get('content-type')).toBe('image/png');
@@ -344,7 +377,9 @@ describe('the activity log', () => {
     const c = await admin(t);
     await c.post('/api/customers', { code: 'L1', name: 'لاگ' });
     const row = t.db.select().from(activityLog).where(eq(activityLog.entity, 'customer')).get()!;
-    expect(() => t.db.update(activityLog).set({ summary: 'x' }).where(eq(activityLog.id, row.id)).run()).toThrow();
+    expect(() =>
+      t.db.update(activityLog).set({ summary: 'x' }).where(eq(activityLog.id, row.id)).run(),
+    ).toThrow();
     expect(() => t.db.delete(activityLog).where(eq(activityLog.id, row.id)).run()).toThrow();
   });
 
@@ -365,7 +400,9 @@ describe('the activity log', () => {
     const page1 = (await boss.get(`/api/activity?userId=${worker.userId}&limit=2`)).data;
     expect(page1.items).toHaveLength(2);
     expect(page1.hasMore).toBe(true);
-    const page2 = (await boss.get(`/api/activity?userId=${worker.userId}&limit=2&before=${page1.items[1].id}`)).data;
+    const page2 = (
+      await boss.get(`/api/activity?userId=${worker.userId}&limit=2&before=${page1.items[1].id}`)
+    ).data;
     expect(page2.items[0].id).toBeLessThan(page1.items[1].id);
     expect((await boss.get('/api/activity?q=فروشگاه 1')).data.items).toHaveLength(1);
     expect((await boss.get(`/api/activity?from=${today}&to=${today}`)).data.items.length).toBeGreaterThan(4);

@@ -105,7 +105,11 @@ export function CustomersPage() {
           aria-label="جستجوی مشتری"
           boxClassName="col-span-2 h-11 lg:w-72"
         />
-        <FilterChip on={only === 'open'} onClick={() => setOnly(only === 'open' ? 'all' : 'open')} className="h-11 justify-center">
+        <FilterChip
+          on={only === 'open'}
+          onClick={() => setOnly(only === 'open' ? 'all' : 'open')}
+          className="h-11 justify-center"
+        >
           دارای مانده
         </FilterChip>
         {hasDisabled && (
@@ -220,7 +224,12 @@ export function CustomerPage() {
                 { label: 'ویرایش مشتری', icon: 'edit', onSelect: () => setEditing(true) },
                 disabled
                   ? { label: 'فعال کردن', icon: 'playCircle', onSelect: () => setToggling(true) }
-                  : { label: 'غیرفعال کردن', icon: 'pauseCircle', danger: true, onSelect: () => setToggling(true) },
+                  : {
+                      label: 'غیرفعال کردن',
+                      icon: 'pauseCircle',
+                      danger: true,
+                      onSelect: () => setToggling(true),
+                    },
               ]}
             />
           )}
@@ -242,7 +251,12 @@ export function CustomerPage() {
                   <span className="text-c text-muted">
                     {currencyLabel(b.currency)} · {currencyInfo(b.currency)?.nameFa}
                   </span>
-                  <Money minor={Math.abs(b.minor)} currency={b.currency} code={false} className="text-[19px]" />
+                  <Money
+                    minor={Math.abs(b.minor)}
+                    currency={b.currency}
+                    code={false}
+                    className="text-[19px]"
+                  />
                 </div>
                 <span
                   className={

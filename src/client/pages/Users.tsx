@@ -30,7 +30,15 @@ import { toast, toastError } from '../ui/toast';
 
 /* ---------------------------------------------------------------- user form */
 
-function UserForm({ record, roles, onClose }: { record: UserItem | null; roles: Role[]; onClose: () => void }) {
+function UserForm({
+  record,
+  roles,
+  onClose,
+}: {
+  record: UserItem | null;
+  roles: Role[];
+  onClose: () => void;
+}) {
   const me = useAuthedMe();
   const save = useSaveUser();
   const [name, setName] = useState(record?.name ?? '');
@@ -85,7 +93,12 @@ function UserForm({ record, roles, onClose }: { record: UserItem | null; roles: 
       <Field label="نام و نام خانوادگی" required error={errors.name}>
         <TextInput value={name} invalid={!!errors.name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="نام کاربری" required error={errors.username} hint="حروف لاتین، عدد، نقطه یا خط تیره؛ با آن وارد می‌شود.">
+      <Field
+        label="نام کاربری"
+        required
+        error={errors.username}
+        hint="حروف لاتین، عدد، نقطه یا خط تیره؛ با آن وارد می‌شود."
+      >
         <TextInput
           value={username}
           dir="ltr"
@@ -189,7 +202,12 @@ function RoleForm({ record, onClose }: { record: Role | null; onClose: () => voi
       {general && <Banner tone="neg">{general}</Banner>}
       {locked && <Banner tone="pri">نقش «مدیر» به همهٔ بخش‌ها دسترسی کامل دارد و قابل تغییر نیست.</Banner>}
       <Field label="نام نقش" required error={errors.name}>
-        <TextInput value={name} disabled={locked} invalid={!!errors.name} onChange={(e) => setName(e.target.value)} />
+        <TextInput
+          value={name}
+          disabled={locked}
+          invalid={!!errors.name}
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] font-semibold">دسترسی به بخش‌ها</span>
@@ -203,11 +221,16 @@ function RoleForm({ record, onClose }: { record: Role | null; onClose: () => voi
               className="flex flex-col gap-1.5 border-b border-line px-3 py-2.5 last:border-b-0 lg:flex-row lg:items-center lg:gap-3"
             >
               <span className="font-semibold lg:w-44 lg:flex-none">{SECTION_LABELS[section]}</span>
-              <div role="radiogroup" aria-label={SECTION_LABELS[section]} className="flex flex-1 flex-wrap gap-1">
-                {LEVELS.filter((l) => SECTION_LEVELS[section].includes(l)).map((level: Level) => {
+              <div
+                role="radiogroup"
+                aria-label={SECTION_LABELS[section]}
+                className="grid flex-1 grid-cols-4 gap-1"
+              >
+                {LEVELS.map((level: Level) => {
+                  // Every level has its own column, so the rows line up; a level a section lacks leaves a gap.
+                  if (!SECTION_LEVELS[section].includes(level)) return <span key={level} />;
                   const on = permissions[section] === level;
                   return (
-                    // biome-ignore lint/a11y/useSemanticElements: styled radio buttons in a radiogroup
                     <button
                       key={level}
                       type="button"
@@ -216,7 +239,7 @@ function RoleForm({ record, onClose }: { record: Role | null; onClose: () => voi
                       disabled={locked}
                       onClick={() => setPermissions((p) => ({ ...p, [section]: level }))}
                       className={cn(
-                        'h-9 flex-1 rounded-[9px] border border-line px-2 text-[12.5px] font-semibold whitespace-nowrap text-muted',
+                        'h-9 rounded-[9px] border border-line px-1 text-[12.5px] font-semibold whitespace-nowrap text-muted',
                         on &&
                           (level === 'none'
                             ? 'border-line-strong bg-surface-2 text-ink'
@@ -304,7 +327,9 @@ export function UsersPage() {
       key: 'last',
       header: 'آخرین ورود',
       cell: (u) => (
-        <span className="text-muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt, s) : 'هنوز وارد نشده'}</span>
+        <span className="text-muted">
+          {u.lastLoginAt ? formatDateTime(u.lastLoginAt, s) : 'هنوز وارد نشده'}
+        </span>
       ),
     },
   ];
@@ -355,7 +380,11 @@ export function UsersPage() {
                     ? []
                     : [
                         u.disabledAt
-                          ? { label: 'فعال کردن', icon: 'playCircle' as const, onSelect: () => setToggling(u) }
+                          ? {
+                              label: 'فعال کردن',
+                              icon: 'playCircle' as const,
+                              onSelect: () => setToggling(u),
+                            }
                           : {
                               label: 'غیرفعال کردن',
                               icon: 'pauseCircle' as const,
@@ -381,12 +410,19 @@ export function UsersPage() {
                 <span className="flex items-center gap-2">
                   {role.system && <Icon name="lock" size="s" className="text-muted" />}
                   {role.name}
-                  <span className="text-c font-normal text-muted">{formatNumber(role.userCount, s)} کاربر</span>
+                  <span className="text-c font-normal text-muted">
+                    {formatNumber(role.userCount, s)} کاربر
+                  </span>
                 </span>
               }
               action={
                 <span className="flex gap-1">
-                  <Button variant="ghost" size="sm" icon={canEdit && !role.system ? 'edit' : 'eye'} onClick={() => setRoleForm({ record: role })}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={canEdit && !role.system ? 'edit' : 'eye'}
+                    onClick={() => setRoleForm({ record: role })}
+                  >
                     {canEdit && !role.system ? 'ویرایش' : 'مشاهده'}
                   </Button>
                   {can('users', 'delete') && !role.system && (

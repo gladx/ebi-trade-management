@@ -25,7 +25,11 @@ import { Page, Shell } from './Shell';
 
 function Pending() {
   return (
-    <div className="grid min-h-dvh place-items-center text-primary" role="status" aria-label="در حال بارگذاری">
+    <div
+      className="grid min-h-dvh place-items-center text-primary"
+      role="status"
+      aria-label="در حال بارگذاری"
+    >
       <Spinner size="xl" />
     </div>
   );

@@ -50,7 +50,11 @@ export function Money({
       )}
     >
       <span>{formatAmount(minor, currency, s, sign)}</span>
-      {code && <span className="text-[.72em] font-medium tracking-[.04em] text-muted">{currencyLabel(currency)}</span>}
+      {code && (
+        <span className="text-[.72em] font-medium tracking-[.04em] text-muted">
+          {currencyLabel(currency)}
+        </span>
+      )}
     </span>
   );
 }
@@ -302,7 +306,9 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn('flex flex-col gap-3 rounded-[16px] border border-line bg-surface p-4', className)}>
+    <section
+      className={cn('flex flex-col gap-3 rounded-[16px] border border-line bg-surface p-4', className)}
+    >
       {(title || action) && (
         <div className="flex min-h-9 items-center justify-between gap-3">
           <h2 className="text-h3">{title}</h2>

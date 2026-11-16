@@ -14,7 +14,7 @@ import { attachmentEntity } from '../../shared/schemas';
 import { logActivity } from '../activity';
 import type { Conn } from '../db';
 import { attachments, deposits, havalehs, invoices, payouts } from '../db/schema';
-import { ApiError, type AuthedCtx, notFound, paramId, requirePermission, type Router } from '../http';
+import { ApiError, notFound, paramId, requirePermission, type Router } from '../http';
 import { nowIso } from '../repo';
 
 /** A record's receipts follow the permissions of the section the record is in. */
@@ -42,12 +42,16 @@ const cols = {
 /** The record the receipts belong to; 404 when there is none. */
 function owner(db: Conn, entity: AttachmentEntity, id: number) {
   const table = TABLE_OF[entity];
-  const row = db.select({ id: table.id, deletedAt: table.deletedAt }).from(table).where(eq(table.id, id)).get();
+  const row = db
+    .select({ id: table.id, deletedAt: table.deletedAt })
+    .from(table)
+    .where(eq(table.id, id))
+    .get();
   if (!row) throw notFound();
   return row;
 }
 
-function parseEntity(ctx: AuthedCtx, value: string | null | undefined): AttachmentEntity {
+function parseEntity(value: string | null | undefined): AttachmentEntity {
   const parsed = attachmentEntity.safeParse(value);
   if (!parsed.success) throw notFound();
   return parsed.data;
@@ -75,7 +79,7 @@ function liveAttachment(db: Conn, id: number) {
 
 export function registerAttachmentRoutes(r: Router) {
   r.authed('GET', '/api/attachments', (ctx) => {
-    const entity = parseEntity(ctx, ctx.url.searchParams.get('entity'));
+    const entity = parseEntity(ctx.url.searchParams.get('entity'));
     requirePermission(ctx, SECTION_OF[entity], 'view');
     const entityId = Number(ctx.url.searchParams.get('entityId'));
     if (!Number.isSafeInteger(entityId) || entityId <= 0) throw notFound();
@@ -83,7 +87,11 @@ export function registerAttachmentRoutes(r: Router) {
       .select(cols)
       .from(attachments)
       .where(
-        and(eq(attachments.entity, entity), eq(attachments.entityId, entityId), isNull(attachments.deletedAt)),
+        and(
+          eq(attachments.entity, entity),
+          eq(attachments.entityId, entityId),
+          isNull(attachments.deletedAt),
+        ),
       )
       .orderBy(asc(attachments.id))
       .all();
@@ -92,7 +100,7 @@ export function registerAttachmentRoutes(r: Router) {
 
   /** multipart/form-data with one or more `file` fields. All or nothing. */
   r.authed('POST', '/api/attachments/:entity/:entityId', async (ctx) => {
-    const entity = parseEntity(ctx, ctx.params.entity);
+    const entity = parseEntity(ctx.params.entity);
     requirePermission(ctx, SECTION_OF[entity], 'edit');
     const record = owner(ctx.db, entity, paramId(ctx, 'entityId'));
     if (record.deletedAt) throw new ApiError(409, 'RECORD_DELETED', 'رکورد حذف‌شده را ابتدا بازیابی کنید.');

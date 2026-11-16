@@ -1,7 +1,13 @@
 import { jalaaliMonthLength } from 'jalaali-js';
 import { type ReactNode, useState } from 'react';
 
-import { BASE_CURRENCY, currencyChoices, currencyIcon, currencyInfo, currencyLabel } from '../../shared/currencies';
+import {
+  BASE_CURRENCY,
+  currencyChoices,
+  currencyIcon,
+  currencyInfo,
+  currencyLabel,
+} from '../../shared/currencies';
 import {
   amountToInput,
   applyDigits,
@@ -225,7 +231,11 @@ export function CurrencyPicker({
     >
       {value && <CurrencyFlag code={value} />}
       <span className={cn('min-w-0 flex-1 truncate', value ? 'font-bold' : 'text-muted')}>
-        {value ? `${currencyLabel(value)} · ${currencyInfo(value)?.nameFa}` : clearable ? 'همهٔ ارزها' : 'ارز'}
+        {value
+          ? `${currencyLabel(value)} · ${currencyInfo(value)?.nameFa}`
+          : clearable
+            ? 'همهٔ ارزها'
+            : 'ارز'}
       </span>
       {!disabled && <Icon name="chevDown" size="s" />}
     </button>

@@ -237,8 +237,7 @@ export function useActivity(params: ActivityQuery, enabled = true) {
 export function useActivityUsers(enabled = true) {
   return useQuery({
     queryKey: ['activity-users'],
-    queryFn: async () =>
-      (await api<{ users: { id: number; name: string }[] }>('/api/activity/users')).users,
+    queryFn: async () => (await api<{ users: { id: number; name: string }[] }>('/api/activity/users')).users,
     enabled,
     staleTime: 60_000,
   });
@@ -273,8 +272,7 @@ export function useSaveCustomer() {
       id
         ? api<{ customer: Customer }>(`/api/customers/${id}`, { method: 'PATCH', body: input })
         : api<{ customer: Customer }>('/api/customers', { method: 'POST', body: input }),
-    onSuccess: () =>
-      Promise.all([invalidateMoney(qc), qc.invalidateQueries({ queryKey: ['lookup'] })]),
+    onSuccess: () => Promise.all([invalidateMoney(qc), qc.invalidateQueries({ queryKey: ['lookup'] })]),
   });
 }
 
@@ -382,8 +380,7 @@ export function useUploadAttachments(entity: AttachmentEntity) {
         await api(`/api/attachments/${entity}/${entityId}`, { method: 'POST', form });
       }
     },
-    onSettled: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
   });
 }
 
@@ -391,8 +388,7 @@ export function useDeleteAttachment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api(`/api/attachments/${id}`, { method: 'DELETE' }),
-    onSuccess: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
   });
 }
 

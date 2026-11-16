@@ -9,7 +9,8 @@ import { customers, invoices, payouts, suppliers, users } from '../db/schema';
 import { ApiError, invalid, notFound, paramId, parseBody, parseQuery, type Router } from '../http';
 import { activeCustomer, activeSupplier, attachmentCount, nowIso } from '../repo';
 
-const deletedFirst = () => new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
+const deletedFirst = () =>
+  new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
 
 /* ---------------------------------------------------------------- invoices */
 
@@ -188,17 +189,15 @@ export function registerInvoiceRoutes(r: Router) {
       .orderBy(desc(invoices.issuedOn), desc(invoices.id))
       .all();
     return {
-      invoices: rows.map(
-        (i): InvoiceOption => ({
-          id: i.id,
-          number: i.number,
-          supplierId: i.supplierId,
-          supplierName: i.supplierName,
-          currency: i.currency,
-          amountMinor: i.amountMinor,
-          paidMinor: i.paidMinor,
-        }),
-      ),
+      invoices: rows.map((i): InvoiceOption => ({
+        id: i.id,
+        number: i.number,
+        supplierId: i.supplierId,
+        supplierName: i.supplierName,
+        currency: i.currency,
+        amountMinor: i.amountMinor,
+        paidMinor: i.paidMinor,
+      })),
     };
   });
 

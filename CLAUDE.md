@@ -1,0 +1,144 @@
+# حواله‌یار (trade-management) — conventions
+
+Persian, right-to-left books for a trading office that buys from China for its customers: a customer pays
+tomans in («واریزی», many bank slips with a tracking code), a «حواله» turns tomans into yuan / dirham at a
+rate, and the foreign currency is paid to Chinese sellers («پرداخت ارزی»), optionally against the seller's
+invoice («فاکتور»). Several staff users share one book; a role decides what each may see and change, and
+everything they do is logged. Built on the architecture of `zekko-accounting` (same stack, same UI kit).
+
+## Stack
+
+- **Runtime / package manager:** Bun (`bun install`, `bun run …`). No npm/pnpm lockfiles.
+- **Server:** plain `Bun.serve` routes (`src/server`). No HTTP framework.
+  - `src/server/http.ts` — `createRouter()` with `open()` / `authed()` / `guarded(section, level)` route
+    helpers, `ApiError`, `parseBody` / `parseQuery` (Zod), `requirePermission`.
+  - Route modules live in `src/server/routes/*.ts` and are registered in `routes/index.ts`.
+- **Client:** React 19 + React Router (declarative `<Routes>`) + TanStack Query, bundled by Bun's fullstack
+  dev server (`import index from '../client/index.html'`). No Vite.
+- **Styling:** Tailwind v4 via `bun-plugin-tailwind` (`bunfig.toml`). Tokens in `src/client/styles/tokens.css`,
+  exposed through `@theme inline` (`bg-surface`, `text-muted`, `border-line`, `text-h1`, `shadow-m`, …).
+  Tailwind's default palette and type scale are removed on purpose — use tokens or arbitrary values.
+  Dark mode = `.dark` on `<html>`; never build separate dark components.
+- **UI primitives:** Radix (`radix-ui`). Generic components in `src/client/ui`, domain ones in
+  `src/client/components`, pages in `src/client/pages`.
+- **DB:** SQLite via `bun:sqlite` + Drizzle. Schema `src/server/db/schema.ts`; migrations in `drizzle/`
+  (`bun run db:generate`; hand-written ones with `bunx drizzle-kit generate --custom`), applied on boot by
+  `openDb()`. The SQL is inlined at build time by the macro `src/server/db/migrations.macro.ts`; restart the
+  dev server after generating a migration. DB file: `data/trade.db` (override with `DATABASE_PATH`).
+- **Validation:** Zod schemas in `src/shared/schemas.ts`, shared by client and server.
+- **Auth:** own session cookies (`tm_session`, httpOnly, SameSite=Lax, 30-day rolling), Argon2id via
+  `Bun.password`, in-memory login rate limit, Origin check on unsafe methods. Sign-in is by **username**.
+  There is no sign-up and no emailed reset: a manager creates users and sets passwords
+  (`/api/users`), the first one comes from `bun run admin:create`.
+- **Tests:** `bun test` (unit in `tests/unit`, API integration in `tests/api` against a real `Bun.serve` on
+  an in-memory DB). No e2e suite yet.
+- **Type check / format / lint:** `bun check`, `bun fmt` (110 columns, single quotes, sorted imports),
+  `bun run lint` (Biome lint rules only). Run all three before committing.
+
+## Commands
+
+```bash
+bun run dev                 # http://localhost:3100 (HMR)
+bun check                   # type check
+bun fmt                     # format; `bun fmt --check` in CI
+bun run lint                # Biome lint rules
+bun run test                # unit + API integration
+bun run admin:create <username> ["name"]   # a user with the «مدیر» role (password: ADMIN_PASSWORD or prompt)
+bun run seed [--reset]      # the two sample statements + demo users (see scripts/seed.ts); --reset DELETES the DB
+bun run build               # single-file executable → dist/trade (build:linux, build:js as in package.json)
+```
+
+## One organisation, many users
+
+- There is **no tenant column**: every signed-in user reads the same customers and records. What differs is
+  the role. Never add per-user filtering to a query; add a permission check to the route.
+- `src/shared/permissions.ts`: sections (`customers, deposits, havalehs, payouts, invoices, suppliers,
+reports, users, activity, settings`) × levels (`none < view < edit < delete`, each includes the ones
+  under it; `SECTION_LEVELS` says which levels a section has). A role stores one level per section; the
+  system role «مدیر» (`roles.system`) always has everything and cannot be edited or removed.
+- **The server is the authority:** every route is `guarded(section, level)` or checks with
+  `requirePermission`. The client's `useCan()` and `visibleNav()` only hide what would be refused.
+  A new route without a guard is a bug; `authed()` is for what every user may do (own profile, `/api/lookup`).
+- `/api/lookup` and `/api/lookup/invoices` give names for pickers to every signed-in user, so someone who
+  may record deposits can pick a customer without the «مشتریان» section.
+- Guards that keep the door open: nobody disables themselves or changes their own role; the last active
+  «مدیر» cannot be disabled or demoted; a role in use cannot be deleted. A disabled user's sessions end at
+  once (`readSession` refuses them).
+
+## Activity log
+
+`activity_log` is **append-only** (triggers refuse UPDATE and DELETE). `logActivity(tx, ctx, …)` in
+`src/server/activity.ts` is called with the transaction handle of the change it describes, so a change and
+its line are saved together. Logged: sign-in, failed sign-in, sign-out, every create / edit / delete /
+restore / disable / enable, password changes, receipts attached or removed, statements issued, role and
+settings changes. `summary` is one Persian sentence that reads on its own; `changes` are field diffs already
+worded for display (`diffFields`, amounts with `logMoney`, dates with `logDate`: Jalali, Latin digits).
+A new write route must log; an edit that changes nothing logs nothing.
+
+## Money, dates, digits
+
+- Money is an integer number of **minor units** plus an ISO currency code. Never floats.
+- **Toman:** IRR is stored in rials and entered/shown in tomans (÷10, code «IRT» on screen); `formatAmount`,
+  `parseAmount`, `formatAmountTyping` do the scaling, never divide by 10 by hand. Typed toman amounts are
+  whole tomans (the API rejects odd rials). A havaleh's rate is rials per one unit of the currency (`rateRials`).
+- **Balances** (`src/shared/balance.ts`) are never stored; per customer and currency:
+  toman = toman deposits − toman value of **closed** havalehs; foreign = closed havalehs + cash received in
+  it − payouts. Positive = the customer's credit with us («بستانکار»), negative = they owe («بدهکار»).
+  The server sums them in SQL (`customerBalances` in `repo.ts`); the statement builds them from rows.
+- **Havaleh:** `status` open (asked for, no effect on balances) or closed (rate and both amounts known);
+  `fixedSide` says which amount was typed (`foreign`: yuan fixed, tomans follow; `toman`: the reverse).
+  `havalehCounterpart` only _suggests_ the other side: the form lets it be changed (the «استار» sample drops
+  the decimals of the yuan), and the stored amounts are what counts.
+- **Invoice:** paid = sum of live payouts pointing at it; status unpaid / partial / paid is derived. A payout's
+  invoice must be live and of the same customer, supplier and currency. An invoice with payouts keeps its
+  customer, supplier and currency and cannot be deleted.
+- **Currencies:** the organisation's active havaleh currencies (`settings.currencies`, Settings → «ارزهای
+  فعال», first = default) are what forms offer; any ISO 4217 code can be activated. A deposit in a foreign
+  currency is cash received in it («دریافت نقدی»).
+- Dates are ISO `YYYY-MM-DD` strings; timestamps are ISO UTC. Convert to Jalali only for display/input
+  (`src/shared/format.ts`). Calendar, digits and theme are per-user settings (`useSettings()`).
+- Amounts render with `<Money>` (LTR-isolated, code after the number). A balance is never colour-only:
+  colour + arrow + the word.
+
+## Business rules (enforced on the server, each covered by a test)
+
+Customers, suppliers and users are disabled, never deleted. Deposits, havalehs, invoices, payouts and
+receipts are **soft-deleted only** (`deleted_at`; triggers refuse DELETE); restore brings them back.
+A disabled customer or supplier takes no new records, but existing ones can be edited and statements issued.
+Money records are saved as a whole (PATCH takes the full input, same schema as POST). Havalehs are numbered
+per customer (`seq`). Receipts («رسید»): JPEG/PNG/WebP/PDF up to 10 MB, 20 per record, stored as BLOBs in
+SQLite, type sniffed from the bytes, following the permissions of the record's section.
+
+## Statements
+
+- `buildStatement` (`src/shared/statement.ts`) is pure: given a customer's live records and a period it
+  returns the period's deposits (with running total), closed havalehs, payouts, opening and closing balances
+  per currency, and — when a declared total is given — the difference to reconcile («مغایرت»).
+- `tests/unit/statement.test.ts` and `tests/api/statements.test.ts` feed it the two sample statements
+  (`scripts/sample-data.ts`) and expect the totals printed on them. Keep those green: they are the spec.
+- Issuing (`POST /api/customers/:id/statements`) stores the period, declared total and note and logs it; the
+  PDF (`GET /api/statements/:id/pdf`) is drawn on demand from the current records.
+- PDF: React renders `src/client/components/StatementDocument.tsx` to HTML on the server and Takumi
+  (WebAssembly, no browser) makes the A4 pages (`src/server/documents/`). Its stylesheet is
+  `src/client/styles/document.css`, compiled by a macro that only scans the files listed there: add an
+  `@source` for any new component it uses and **restart the dev server** after changing its classes.
+  Page breaks: `[break-inside:avoid]`, `[break-before:page]`. The summary must fit page one for a statement
+  like the samples; check a render after touching the layout.
+
+## Copy and RTL
+
+- All UI copy is Persian; shared wording lives in `src/shared/copy.ts`. No English UI text.
+- Terminology: «مشتری», «فروشنده» (a Chinese seller or receiver), «واریزی», «حواله» (باز / بسته شد),
+  «پرداخت ارزی», «فاکتور», «صورتحساب», «مغایرت», «نقش», «لاگ فعالیت». Code: `customer`, `supplier`,
+  `deposit`, `havaleh`, `payout`, `invoice`, `statement`, `role`, `activity`.
+- Use logical properties (`ms-*`, `ps-*`, `start-*`, `text-start`). Latin values in inputs get `dir="ltr"`.
+
+## Layout
+
+- `≥ 1024px`: sidebar and modals. Below: the page header, cards instead of tables (`DataTable` does both),
+  bottom sheets, and a tab bar with the first four pages the role opens plus «بیشتر».
+- `Page` (`app/Shell.tsx`) is every page's frame; `RecordList` (`components/RecordLists.tsx`) is the one
+  list all four money records share (filters, sums, form, delete / restore), also used inside a customer's
+  page with the customer fixed.
+- Forms are dialogs rendered while open (`components/forms.tsx`); they validate with the shared Zod schema
+  first and show the server's field errors after.

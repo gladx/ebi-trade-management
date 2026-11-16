@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 
 import type { StatementData } from '../../shared/api-types';
 import { HAVALEH_STATUS_LABELS } from '../../shared/balance';
-import { balanceWord } from '../../shared/copy';
 import { BASE_CURRENCY, currencyName } from '../../shared/currencies';
 import {
   applyDigits,
@@ -31,7 +30,7 @@ export function DocumentFooter({ note, page }: { note?: string; page?: ReactNode
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <h2 className="border-s-4 border-[#0f766e] bg-[#f3f6fa] px-3 py-2 text-[17px] leading-[1.5] font-bold text-[#16294a]">
+    <h2 className="border-s-4 border-[#0f766e] bg-[#f3f6fa] px-3 py-1.5 text-[16px] leading-[1.5] font-bold text-[#16294a]">
       {children}
     </h2>
   );
@@ -51,12 +50,12 @@ function SummaryCard({
   return (
     <div
       className={cn(
-        'flex flex-1 flex-col items-center gap-1 rounded-[10px] border px-3 py-3.5 text-center',
+        'flex flex-1 flex-col items-center gap-0.5 rounded-[10px] border px-2 py-2.5 text-center',
         accent ? cn(TEAL, 'border-[#0f766e]') : 'border-[#dde3ec] bg-[#f3f6fa]',
       )}
     >
       <span className={cn('text-[12.5px]', accent ? 'text-white' : 'text-[#6b7686]')}>{label}</span>
-      <b dir="ltr" className="text-[21px] leading-[1.4] font-bold [unicode-bidi:isolate]">
+      <b dir="ltr" className="text-[19px] leading-[1.4] font-bold [unicode-bidi:isolate]">
         {value}
       </b>
       <span className={cn('text-[12px]', accent ? 'text-white' : 'text-[#6b7686]')}>{unit}</span>
@@ -64,8 +63,8 @@ function SummaryCard({
   );
 }
 
-const th = 'px-2.5 py-2.5 text-center text-[12.5px] font-bold whitespace-nowrap';
-const td = 'border-b border-[#e3e8ef] px-2.5 py-2 text-center text-[13px] whitespace-nowrap';
+const th = 'px-2.5 py-2 text-center text-[12.5px] font-bold whitespace-nowrap';
+const td = 'border-b border-[#e3e8ef] px-2.5 py-1.5 text-center text-[13px] whitespace-nowrap';
 const num = '[unicode-bidi:isolate]';
 
 /**
@@ -83,18 +82,92 @@ export function StatementDocument({ data, settings: s }: { data: StatementData; 
   const period = data.from ? formatDateRange(data.from, data.to, s) : `تا ${formatDate(data.to, s)}`;
   const diff = data.differenceMinor;
 
+  const ltr = (text: string) => (
+    <span dir="ltr" className={num}>
+      {text}
+    </span>
+  );
+  /** The closing balance of the tomans and of each currency, with the sum it comes from. */
+  const balances = [
+    {
+      label: 'ماندهٔ تومانی',
+      currency: BASE_CURRENCY,
+      unit: 'تومان',
+      minor: tomanClosing,
+      word: tomanClosing > 0 ? 'مازاد واریزی مشتری' : tomanClosing < 0 ? 'بدهی مشتری' : 'تسویه',
+      formula: (
+        <>
+          {tomanOpening !== 0 && <>ماندهٔ قبل {ltr(signed(tomanOpening, BASE_CURRENCY))} + </>}
+          واریزی‌ها {ltr(toman(data.depositTotalMinor))} − حواله‌ها {ltr(toman(data.havalehBaseMinor))}
+        </>
+      ),
+    },
+    ...data.currencies.map((c) => ({
+      label: `ماندهٔ ${currencyName(c.currency)}`,
+      currency: c.currency,
+      unit: currencyName(c.currency),
+      minor: c.closing,
+      word: c.closing > 0 ? 'طلب مشتری' : c.closing < 0 ? 'بدهی مشتری' : 'تسویه',
+      formula: (
+        <>
+          {c.opening !== 0 && <>ماندهٔ قبل {ltr(signed(c.opening, c.currency))} + </>}
+          حواله‌ها {ltr(money(c.havalehs, c.currency))}
+          {c.cash > 0 && <> + نقدی {ltr(money(c.cash, c.currency))}</>} − پرداخت‌ها{' '}
+          {ltr(money(c.payouts, c.currency))}
+        </>
+      ),
+    })),
+  ];
+
+  /** Declared against recorded deposits: under the deposits it is about, or with the balances when the period has none. */
+  const reconciliation = diff !== null && data.declaredTotalMinor !== null && (
+    <p
+      className={cn(
+        'rounded-[10px] border px-4 py-2.5 text-[13px] leading-[1.9]',
+        diff === 0 ? 'border-[#b7e0d6] bg-[#eef8f5]' : 'border-[#ecd9a6] bg-[#fdf6e3]',
+      )}
+    >
+      <b>یادداشت تطبیق: </b>
+      {diff === 0 ? (
+        <>
+          جمع ریز {formatNumber(data.depositCount, s)} واریزی با جمع اعلام‌شدهٔ مشتری (
+          <span dir="ltr" className={num}>
+            {toman(data.declaredTotalMinor)}
+          </span>{' '}
+          تومان) مطابق است.
+        </>
+      ) : (
+        <>
+          جمع ریز {formatNumber(data.depositCount, s)} واریزی برابر{' '}
+          <span dir="ltr" className={num}>
+            {toman(data.depositTotalMinor)}
+          </span>{' '}
+          تومان است، در حالی که جمع اعلام‌شده{' '}
+          <span dir="ltr" className={num}>
+            {toman(data.declaredTotalMinor)}
+          </span>{' '}
+          تومان بوده است؛ اختلاف{' '}
+          <b>
+            <span dir="ltr" className={num}>
+              {toman(Math.abs(diff))}
+            </span>{' '}
+            تومان
+          </b>{' '}
+          برای بررسی درج شده و در ارقام تغییر داده نشده است.
+        </>
+      )}
+    </p>
+  );
+
   return (
     <div
       data-statement
       dir="rtl"
-      className="light flex w-[794px] flex-col gap-5 bg-white px-11 font-sans text-[14px] leading-[1.75] text-[#1c2433]"
+      className="light flex w-[794px] flex-col gap-4 bg-white px-11 font-sans text-[14px] leading-[1.75] text-[#1c2433]"
     >
-      <div className={cn('flex flex-col gap-1 rounded-[12px] px-7 py-5', NAVY)}>
+      <div className={cn('flex flex-col gap-1 rounded-[12px] px-7 py-4', NAVY)}>
         <span className="text-[12.5px] text-[#c9d6ea]">{data.orgName} · گزارش مالی و تسویه حساب</span>
-        <h1 className="text-[27px] leading-[1.45] font-bold">صورتحساب و تسویهٔ حواله‌ها</h1>
-        <span className="text-[13px] text-[#dbe4f2]">
-          تجمیع واریزی‌های تومانی، حواله‌ها و پرداخت به فروشندگان
-        </span>
+        <h1 className="text-[24px] leading-[1.45] font-bold">صورتحساب و تسویهٔ حواله‌ها</h1>
       </div>
 
       <div className="flex gap-2.5">
@@ -125,18 +198,17 @@ export function StatementDocument({ data, settings: s }: { data: StatementData; 
           value={toman(data.havalehBaseMinor)}
           unit={`تومان · ${formatNumber(data.havalehs.length, s)} حوالهٔ بسته‌شده`}
         />
-        {single ? (
+        <SummaryCard
+          label="ماندهٔ تومانی"
+          value={signed(tomanClosing, BASE_CURRENCY)}
+          unit={`تومان · ${tomanClosing > 0 ? 'مازاد واریزی' : tomanClosing < 0 ? 'بدهی مشتری' : 'تسویه'}`}
+          accent={!single}
+        />
+        {single && (
           <SummaryCard
             label={`ماندهٔ ${currencyName(single.currency)}`}
             value={signed(single.closing, single.currency)}
             unit={currencyName(single.currency)}
-            accent
-          />
-        ) : (
-          <SummaryCard
-            label="ماندهٔ تومانی مشتری"
-            value={signed(tomanClosing, BASE_CURRENCY)}
-            unit={`تومان · ${balanceWord(tomanClosing)}`}
             accent
           />
         )}
@@ -267,137 +339,38 @@ export function StatementDocument({ data, settings: s }: { data: StatementData; 
         </section>
       )}
 
-      <section className="flex flex-col gap-2 [break-inside:avoid]">
-        <SectionTitle>{data.payouts.length > 0 ? '۳' : '۲'}. ماندهٔ نهایی حساب</SectionTitle>
-        <div className="flex flex-col rounded-[10px] border border-[#dde3ec]">
-          <div className="flex items-center justify-between gap-4 border-b border-[#e3e8ef] px-4 py-2.5">
-            <div className="flex flex-col">
-              <b>ماندهٔ تومانی</b>
-              <span className="text-[12px] text-[#6b7686]">
-                {tomanOpening !== 0 && (
-                  <>
-                    ماندهٔ قبل از دوره{' '}
-                    <span dir="ltr" className={num}>
-                      {signed(tomanOpening, BASE_CURRENCY)}
-                    </span>{' '}
-                    +{' '}
-                  </>
-                )}
-                واریزی‌ها{' '}
-                <span dir="ltr" className={num}>
-                  {toman(data.depositTotalMinor)}
-                </span>{' '}
-                − حواله‌ها{' '}
-                <span dir="ltr" className={num}>
-                  {toman(data.havalehBaseMinor)}
-                </span>
-              </span>
-            </div>
-            <div className="flex flex-col items-end">
-              <b className="text-[18px] text-[#0f766e]">
-                <span dir="ltr" className={num}>
-                  {toman(Math.abs(tomanClosing))}
-                </span>{' '}
-                تومان
-              </b>
-              <span className="text-[12px] text-[#6b7686]">
-                {tomanClosing > 0
-                  ? 'مازاد واریزی مشتری'
-                  : tomanClosing < 0
-                    ? 'بدهی مشتری'
-                    : 'تسویه'}
-              </span>
-            </div>
-          </div>
-          {data.currencies.map((c) => (
-            <div
-              key={c.currency}
-              className="flex items-center justify-between gap-4 border-b border-[#e3e8ef] px-4 py-2.5"
-            >
-              <div className="flex flex-col">
-                <b>ماندهٔ {currencyName(c.currency)}</b>
-                <span className="text-[12px] text-[#6b7686]">
-                  {c.opening !== 0 && (
-                    <>
-                      ماندهٔ قبل از دوره{' '}
-                      <span dir="ltr" className={num}>
-                        {signed(c.opening, c.currency)}
-                      </span>{' '}
-                      +{' '}
-                    </>
+      <section className="flex flex-col gap-2">
+        {/* The heading stays with the balances it announces. */}
+        <div className="flex flex-col gap-2 [break-inside:avoid]">
+          <SectionTitle>{data.payouts.length > 0 ? '۳' : '۲'}. ماندهٔ نهایی حساب</SectionTitle>
+          <div className="grid grid-cols-2 gap-2.5">
+            {balances.map((b) => (
+              <div
+                key={b.label}
+                className="flex flex-col gap-0.5 rounded-[10px] border border-[#dde3ec] px-4 py-2.5"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <b>{b.label}</b>
+                  <span className="text-[12px] text-[#6b7686]">{b.word}</span>
+                </div>
+                <b
+                  className={cn(
+                    'text-[19px] leading-[1.5]',
+                    b.minor < 0 ? 'text-[#b42318]' : 'text-[#0f766e]',
                   )}
-                  حواله‌ها{' '}
+                >
                   <span dir="ltr" className={num}>
-                    {money(c.havalehs, c.currency)}
-                  </span>
-                  {c.cash > 0 && (
-                    <>
-                      {' '}
-                      + دریافت نقدی{' '}
-                      <span dir="ltr" className={num}>
-                        {money(c.cash, c.currency)}
-                      </span>
-                    </>
-                  )}{' '}
-                  − پرداخت‌ها{' '}
-                  <span dir="ltr" className={num}>
-                    {money(c.payouts, c.currency)}
-                  </span>
-                </span>
-              </div>
-              <div className="flex flex-col items-end">
-                <b className="text-[18px] text-[#0f766e]">
-                  <span dir="ltr" className={num}>
-                    {money(Math.abs(c.closing), c.currency)}
+                    {money(Math.abs(b.minor), b.currency)}
                   </span>{' '}
-                  {currencyName(c.currency)}
+                  {b.unit}
                 </b>
-                <span className="text-[12px] text-[#6b7686]">
-                  {c.closing > 0 ? 'طلب مشتری' : c.closing < 0 ? 'بدهی مشتری' : 'تسویه'}
-                </span>
+                <span className="text-[12px] text-[#6b7686]">{b.formula}</span>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
 
-        {diff !== null && data.declaredTotalMinor !== null && (
-          <p
-            className={cn(
-              'rounded-[10px] border px-4 py-2.5 text-[13px] leading-[1.9]',
-              diff === 0 ? 'border-[#b7e0d6] bg-[#eef8f5]' : 'border-[#ecd9a6] bg-[#fdf6e3]',
-            )}
-          >
-            <b>یادداشت تطبیق: </b>
-            {diff === 0 ? (
-              <>
-                جمع ریز {formatNumber(data.depositCount, s)} واریزی با جمع اعلام‌شدهٔ مشتری (
-                <span dir="ltr" className={num}>
-                  {toman(data.declaredTotalMinor)}
-                </span>{' '}
-                تومان) مطابق است.
-              </>
-            ) : (
-              <>
-                جمع ریز {formatNumber(data.depositCount, s)} واریزی برابر{' '}
-                <span dir="ltr" className={num}>
-                  {toman(data.depositTotalMinor)}
-                </span>{' '}
-                تومان است، در حالی که جمع اعلام‌شده{' '}
-                <span dir="ltr" className={num}>
-                  {toman(data.declaredTotalMinor)}
-                </span>{' '}
-                تومان بوده است؛ اختلاف{' '}
-                <b>
-                  <span dir="ltr" className={num}>
-                    {toman(Math.abs(diff))}
-                  </span>{' '}
-                  تومان
-                </b>{' '}
-                برای بررسی درج شده و در ارقام تغییر داده نشده است.
-              </>
-            )}
-          </p>
-        )}
+        {data.deposits.length === 0 && reconciliation}
         {data.note && (
           <p className="rounded-[10px] border border-[#dde3ec] bg-[#f8fafc] px-4 py-2.5 text-[13px] leading-[1.9]">
             <b>توضیح: </b>
@@ -496,8 +469,22 @@ export function StatementDocument({ data, settings: s }: { data: StatementData; 
                   </span>
                 </td>
               </tr>
+              {diff !== null && diff !== 0 && (
+                <tr className="bg-[#fdf6e3] [break-inside:avoid]">
+                  <td colSpan={3} className={cn(th, 'text-[13px] text-[#7a5a00]')}>
+                    اختلاف با جمع اعلام‌شده
+                  </td>
+                  <td className={cn(th, 'text-[13px] text-[#7a5a00]')}>
+                    <span dir="ltr" className={num}>
+                      {signed(diff, BASE_CURRENCY)}
+                    </span>
+                  </td>
+                  <td className={cn(th, 'text-[13px] text-[#7a5a00]')}>نیازمند بررسی</td>
+                </tr>
+              )}
             </tbody>
           </table>
+          {reconciliation}
           <p className="text-[12px] text-[#6b7686]">
             اعداد و کدهای پیگیری مطابق اطلاعات ارسالی درج شده‌اند. صفر ابتدایی کدهای پیگیری حفظ شده است.
           </p>

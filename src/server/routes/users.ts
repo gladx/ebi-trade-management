@@ -202,15 +202,13 @@ export function registerUserRoutes(r: Router) {
     );
     const list = ctx.db.select().from(roles).orderBy(asc(roles.id)).all();
     return {
-      roles: list.map(
-        (row): Role => ({
-          id: row.id,
-          name: row.name,
-          system: row.system,
-          permissions: rolePermissions(row),
-          userCount: counts.get(row.id) ?? 0,
-        }),
-      ),
+      roles: list.map((row): Role => ({
+        id: row.id,
+        name: row.name,
+        system: row.system,
+        permissions: rolePermissions(row),
+        userCount: counts.get(row.id) ?? 0,
+      })),
     };
   });
 
@@ -275,7 +273,11 @@ export function registerUserRoutes(r: Router) {
     const role = roleItem(ctx.db, id);
     if (role.system) throw new ApiError(409, 'SYSTEM_ROLE', 'نقش «مدیر» قابل حذف نیست.');
     if (role.userCount > 0) {
-      throw new ApiError(409, 'ROLE_IN_USE', 'این نقش به کاربرانی داده شده است؛ ابتدا نقش آن‌ها را عوض کنید.');
+      throw new ApiError(
+        409,
+        'ROLE_IN_USE',
+        'این نقش به کاربرانی داده شده است؛ ابتدا نقش آن‌ها را عوض کنید.',
+      );
     }
     ctx.db.transaction((tx) => {
       tx.delete(roles).where(eq(roles.id, id)).run();

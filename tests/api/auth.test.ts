@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { eq } from 'drizzle-orm';
 
 import { activityLog, users } from '../../src/server/db/schema';
@@ -48,7 +49,12 @@ describe('sign-in', () => {
 
   test('a cross-site write is refused', async () => {
     const c = await admin(t);
-    const res = await c.req('POST', '/api/customers', { code: '9', name: 'x' }, { origin: 'http://evil.test' });
+    const res = await c.req(
+      'POST',
+      '/api/customers',
+      { code: '9', name: 'x' },
+      { origin: 'http://evil.test' },
+    );
     expect(res.status).toBe(403);
     expect(res.data.error.code).toBe('BAD_ORIGIN');
   });
@@ -63,9 +69,9 @@ describe('sign-in', () => {
     expect(again.status).toBe(403);
     expect(again.data.error.code).toBe('USER_DISABLED');
     await boss.patch(`/api/users/${c.userId}`, { disabled: false });
-    expect((await t.client().post('/api/auth/login', { username: c.username, password: PASSWORD })).status).toBe(
-      200,
-    );
+    expect(
+      (await t.client().post('/api/auth/login', { username: c.username, password: PASSWORD })).status,
+    ).toBe(200);
   });
 
   test('changing your password needs the current one and signs out other sessions', async () => {
@@ -76,11 +82,15 @@ describe('sign-in', () => {
     expect(bad.status).toBe(400);
     expect(bad.data.error.fields.current).toBeDefined();
     expect((await c.post('/api/me/password', { current: PASSWORD, next: 'short' })).status).toBe(400);
-    expect((await c.post('/api/me/password', { current: PASSWORD, next: 'brand-new-pass' })).status).toBe(204);
+    expect((await c.post('/api/me/password', { current: PASSWORD, next: 'brand-new-pass' })).status).toBe(
+      204,
+    );
     expect((await c.get('/api/me')).status).toBe(200);
     expect((await other.get('/api/me')).status).toBe(401);
     const fresh = t.client();
-    expect((await fresh.post('/api/auth/login', { username: c.username, password: PASSWORD })).status).toBe(401);
+    expect((await fresh.post('/api/auth/login', { username: c.username, password: PASSWORD })).status).toBe(
+      401,
+    );
     expect(
       (await fresh.post('/api/auth/login', { username: c.username, password: 'brand-new-pass' })).status,
     ).toBe(200);
@@ -99,7 +109,10 @@ describe('sign-in', () => {
     const c = await admin(t);
     const res = await c.patch('/api/me/settings', { digits: 'persian' });
     expect(res.data.user.settings.digits).toBe('persian');
-    expect((await c.get('/api/me')).data.user.settings).toMatchObject({ digits: 'persian', calendar: 'jalali' });
+    expect((await c.get('/api/me')).data.user.settings).toMatchObject({
+      digits: 'persian',
+      calendar: 'jalali',
+    });
     expect((await c.patch('/api/me/settings', { digits: 'roman' })).status).toBe(400);
   });
 });
@@ -111,9 +124,9 @@ describe('sign-in rate limit', () => {
     await createUser(t.db, { name: 'هدف', username: 'target', password: PASSWORD, roleId: adminRoleId(t) });
     const anon = t.client();
     for (let i = 0; i < 3; i++) {
-      expect((await anon.post('/api/auth/login', { username: 'target', password: 'bad-bad-bad' })).status).toBe(
-        401,
-      );
+      expect(
+        (await anon.post('/api/auth/login', { username: 'target', password: 'bad-bad-bad' })).status,
+      ).toBe(401);
     }
     const blocked = await anon.post('/api/auth/login', { username: 'target', password: PASSWORD });
     expect(blocked.status).toBe(429);

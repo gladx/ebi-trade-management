@@ -34,9 +34,7 @@ const username = z
   .trim()
   .transform((v) => toLatinDigits(v).toLowerCase())
   .pipe(
-    z
-      .string()
-      .regex(/^[a-z0-9._-]{3,32}$/, 'نام کاربری ۳ تا ۳۲ حرف لاتین، عدد، نقطه، خط تیره یا زیرخط است.'),
+    z.string().regex(/^[a-z0-9._-]{3,32}$/, 'نام کاربری ۳ تا ۳۲ حرف لاتین، عدد، نقطه، خط تیره یا زیرخط است.'),
   );
 const password = z
   .string({ error: REQUIRED })

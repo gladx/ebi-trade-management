@@ -1,4 +1,5 @@
 import { afterAll } from 'bun:test';
+
 import { eq } from 'drizzle-orm';
 
 import { createApi } from '../../src/server/app';
@@ -97,4 +98,5 @@ export async function member(t: TestServer, permissions: Partial<Permissions>, n
   return Object.assign(c, { username, userId: user.id, roleId: role.id });
 }
 
-export const adminRoleId = (t: TestServer) => t.db.select().from(roles).where(eq(roles.system, true)).get()!.id;
+export const adminRoleId = (t: TestServer) =>
+  t.db.select().from(roles).where(eq(roles.system, true)).get()!.id;

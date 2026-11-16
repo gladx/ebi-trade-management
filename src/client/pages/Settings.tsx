@@ -253,7 +253,9 @@ function Organisation() {
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold">ارزهای فعال حواله</span>
-          {editable && <AddCurrency active={currencies} onAdd={(code) => setCurrencies((list) => [...list, code])} />}
+          {editable && (
+            <AddCurrency active={currencies} onAdd={(code) => setCurrencies((list) => [...list, code])} />
+          )}
         </div>
         <ul className="flex flex-wrap gap-2">
           {currencies.map((code) => (

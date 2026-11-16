@@ -107,7 +107,8 @@ describe('roles and permissions', () => {
     expect(inUse.status).toBe(409);
     expect(inUse.data.error.code).toBe('ROLE_IN_USE');
 
-    const spare = (await boss.post('/api/roles', { name: 'موقت', permissions: { deposits: 'view' } })).data.role;
+    const spare = (await boss.post('/api/roles', { name: 'موقت', permissions: { deposits: 'view' } })).data
+      .role;
     expect((await boss.del(`/api/roles/${spare.id}`)).status).toBe(204);
     expect((await boss.post('/api/roles', { name: 'حسابدار', permissions: {} })).status).toBe(400);
   });
@@ -152,9 +153,9 @@ describe('managing users', () => {
     const c = await member(t, { deposits: 'view' });
     expect((await boss.patch(`/api/users/${c.userId}`, { password: 'reset-by-boss' })).status).toBe(200);
     expect((await c.get('/api/me')).status).toBe(401);
-    expect((await t.client().post('/api/auth/login', { username: c.username, password: 'reset-by-boss' })).status).toBe(
-      200,
-    );
+    expect(
+      (await t.client().post('/api/auth/login', { username: c.username, password: 'reset-by-boss' })).status,
+    ).toBe(200);
   });
 
   test('nobody disables themselves, changes their own role, or removes the last manager', async () => {

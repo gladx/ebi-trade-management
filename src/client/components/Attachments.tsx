@@ -15,7 +15,15 @@ const tile =
   'relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[12px] border border-line bg-surface-2';
 
 /** Opens the file chooser and hands back the chosen files, images over 1 MB redrawn smaller. */
-function AddButton({ onFiles, busy, label }: { onFiles: (files: File[]) => void; busy?: boolean; label: string }) {
+function AddButton({
+  onFiles,
+  busy,
+  label,
+}: {
+  onFiles: (files: File[]) => void;
+  busy?: boolean;
+  label: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [shrinking, setShrinking] = useState(false);
   return (

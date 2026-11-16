@@ -24,9 +24,17 @@ export function ReportsPage() {
   const rows = data?.rows.filter((r) => all || balanceRows(r.balances).length > 0) ?? [];
 
   return (
-    <Page title="گزارش مانده‌ها" subtitle={data ? `ماندهٔ هر مشتری تا پایان ${formatDate(data.asOf, s)}` : undefined}>
+    <Page
+      title="گزارش مانده‌ها"
+      subtitle={data ? `ماندهٔ هر مشتری تا پایان ${formatDate(data.asOf, s)}` : undefined}
+    >
       <Toolbar>
-        <DatePicker value={asOf} onChange={(v) => v && setAsOf(v)} placeholder="تا تاریخ" className="h-11 lg:w-48" />
+        <DatePicker
+          value={asOf}
+          onChange={(v) => v && setAsOf(v)}
+          placeholder="تا تاریخ"
+          className="h-11 lg:w-48"
+        />
         <FilterChip on={all} onClick={() => setAll((v) => !v)} className="h-11 justify-center">
           همهٔ مشتریان
         </FilterChip>
@@ -88,7 +96,10 @@ export function ReportsPage() {
                       <td className="px-3.5 py-2.5">
                         <span className="flex items-center gap-2">
                           {can('customers') ? (
-                            <Link to={`/customers/${r.id}`} className="font-semibold text-ink hover:text-primary">
+                            <Link
+                              to={`/customers/${r.id}`}
+                              className="font-semibold text-ink hover:text-primary"
+                            >
                               {r.name}
                             </Link>
                           ) : (
@@ -105,7 +116,13 @@ export function ReportsPage() {
                       {currencies.map((c) => (
                         <td key={c} className="px-3.5 py-2.5">
                           {r.balances[c] ? (
-                            <Money minor={r.balances[c]} currency={c} sign="auto" tone="balance" code={false} />
+                            <Money
+                              minor={r.balances[c]}
+                              currency={c}
+                              sign="auto"
+                              tone="balance"
+                              code={false}
+                            />
                           ) : (
                             <span className="text-muted">—</span>
                           )}

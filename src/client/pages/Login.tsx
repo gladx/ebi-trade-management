@@ -64,7 +64,6 @@ export function LoginPage() {
               spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              // biome-ignore lint/a11y/noAutofocus: the only thing to do on this page
               autoFocus
             />
           </Field>

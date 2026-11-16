@@ -11,7 +11,8 @@ import { customers, deposits, havalehs, users } from '../db/schema';
 import { ApiError, notFound, paramId, parseBody, parseQuery, type Router } from '../http';
 import { activeCustomer, attachmentCount, nowIso } from '../repo';
 
-const deletedFirst = () => new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
+const deletedFirst = () =>
+  new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
 
 /* ---------------------------------------------------------------- deposits */
 

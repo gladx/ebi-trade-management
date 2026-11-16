@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { eq } from 'drizzle-orm';
 
 import { DAHMARDEH, fen, rials, STAR } from '../../scripts/sample-data';
@@ -77,7 +78,11 @@ describe('statements of the two samples', () => {
     const pdf = await c.get(`/api/statements/${st.id}/pdf`);
     expect(pdf.status).toBe(200);
     expect(pdf.res.headers.get('content-type')).toBe('application/pdf');
-    const bytes = new Uint8Array(await (await fetch(`${t.base}/api/statements/${st.id}/pdf`, { headers: { cookie: c.cookie } })).arrayBuffer());
+    const bytes = new Uint8Array(
+      await (
+        await fetch(`${t.base}/api/statements/${st.id}/pdf`, { headers: { cookie: c.cookie } })
+      ).arrayBuffer(),
+    );
     expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe('%PDF-');
     expect(bytes.byteLength).toBeGreaterThan(10_000);
 

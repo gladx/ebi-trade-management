@@ -99,7 +99,5 @@ export function currencyChoices(active: readonly string[], also: readonly string
 
 /** Toman first, then the others in code order: the order balances are listed in. */
 export function sortCurrencies(codes: readonly string[]): string[] {
-  return [...codes].sort((a, b) =>
-    a === BASE_CURRENCY ? -1 : b === BASE_CURRENCY ? 1 : a.localeCompare(b),
-  );
+  return [...codes].sort((a, b) => (a === BASE_CURRENCY ? -1 : b === BASE_CURRENCY ? 1 : a.localeCompare(b)));
 }

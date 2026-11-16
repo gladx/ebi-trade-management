@@ -22,7 +22,7 @@ function footers(s: UserSettings) {
   );
   const band = (withNote: boolean) =>
     html(
-      <div dir="rtl" className="light bg-white px-11 pt-3 pb-9 font-sans text-[#1c2433]">
+      <div dir="rtl" className="light bg-white px-11 pt-3 pb-7 font-sans text-[#1c2433]">
         <DocumentFooter note={withNote ? STATEMENT_NOTE : undefined} page={page} />
       </div>,
     );
@@ -33,7 +33,7 @@ function footers(s: UserSettings) {
 export function statementPdf(renderer: DocumentRenderer, data: StatementData, settings: UserSettings) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   return renderer.pdf(html(<StatementDocument data={data} settings={s} />), {
-    margin: { top: 44, bottom: 'auto' },
+    margin: { top: 40, bottom: 'auto' },
     ...footers(s),
     title: `صورتحساب ${data.customer.name}`,
   });

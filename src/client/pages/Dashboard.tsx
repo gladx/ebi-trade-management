@@ -26,7 +26,12 @@ export function DashboardPage() {
   const [quick, setQuick] = useState<Quick>(null);
   const report = useBalanceReport(todayISO(), can('reports'));
   const activity = useActivity({ limit: 8 }, can('activity'));
-  const quickActions: { key: Exclude<Quick, null>; label: string; icon: 'down' | 'swap' | 'up' | 'file'; show: boolean }[] = [
+  const quickActions: {
+    key: Exclude<Quick, null>;
+    label: string;
+    icon: 'down' | 'swap' | 'up' | 'file';
+    show: boolean;
+  }[] = [
     { key: 'deposit', label: 'ثبت واریزی', icon: 'down', show: can('deposits', 'edit') },
     { key: 'havaleh', label: 'ثبت حواله', icon: 'swap', show: can('havalehs', 'edit') },
     { key: 'payout', label: 'ثبت پرداخت ارزی', icon: 'up', show: can('payouts', 'edit') },

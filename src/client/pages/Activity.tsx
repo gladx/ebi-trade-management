@@ -1,6 +1,11 @@
 import { useState } from 'react';
 
-import { ACTIVITY_ACTIONS, ACTIVITY_ENTITIES, type ActivityAction, type ActivityItem } from '../../shared/api-types';
+import {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_ENTITIES,
+  type ActivityAction,
+  type ActivityItem,
+} from '../../shared/api-types';
 import { ACTION_LABELS, ENTITY_LABELS } from '../../shared/copy';
 import { formatDateTime } from '../../shared/format';
 import type { ActivityQuery } from '../../shared/schemas';
@@ -133,7 +138,13 @@ export function ActivityPage() {
             ...ACTIVITY_ACTIONS.map((a) => ({ value: a, label: ACTION_LABELS[a] })),
           ]}
         />
-        <DatePicker value={from} onChange={setFrom} placeholder="از تاریخ" clearable className="h-11 lg:w-40" />
+        <DatePicker
+          value={from}
+          onChange={setFrom}
+          placeholder="از تاریخ"
+          clearable
+          className="h-11 lg:w-40"
+        />
         <DatePicker value={to} onChange={setTo} placeholder="تا تاریخ" clearable className="h-11 lg:w-40" />
       </Toolbar>
 
@@ -146,7 +157,11 @@ export function ActivityPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <EmptyState icon={filtered ? 'search' : 'clock'} tone="muted" title={filtered ? 'نتیجه‌ای پیدا نشد' : 'فعالیتی ثبت نشده است'}>
+        <EmptyState
+          icon={filtered ? 'search' : 'clock'}
+          tone="muted"
+          title={filtered ? 'نتیجه‌ای پیدا نشد' : 'فعالیتی ثبت نشده است'}
+        >
           {filtered ? 'فیلترها را تغییر دهید.' : undefined}
         </EmptyState>
       ) : (

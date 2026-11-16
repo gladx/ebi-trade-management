@@ -142,14 +142,22 @@ export function StatementDialog({ customer, onClose }: { customer: Customer; onC
             ))}
             <div className={row}>
               <b>ماندهٔ تومانی در پایان دوره</b>
-              <Money minor={st.closing[BASE_CURRENCY] ?? 0} currency={BASE_CURRENCY} sign="auto" tone="balance" />
+              <Money
+                minor={st.closing[BASE_CURRENCY] ?? 0}
+                currency={BASE_CURRENCY}
+                sign="auto"
+                tone="balance"
+              />
             </div>
           </>
         )}
       </section>
 
       {st && st.differenceMinor !== null && (
-        <Banner tone={st.differenceMinor === 0 ? 'pri' : 'warn'} icon={st.differenceMinor === 0 ? 'checkCircle' : undefined}>
+        <Banner
+          tone={st.differenceMinor === 0 ? 'pri' : 'warn'}
+          icon={st.differenceMinor === 0 ? 'checkCircle' : undefined}
+        >
           {st.differenceMinor === 0 ? (
             'جمع واریزی‌های ثبت‌شده با جمع اعلام‌شده مطابق است.'
           ) : (
@@ -169,7 +177,10 @@ export function StatementDialog({ customer, onClose }: { customer: Customer; onC
           <h3 className="text-[13px] font-semibold">صورتحساب‌های صادرشده</h3>
           <ul className="flex flex-col">
             {issued.data.slice(0, 5).map((i) => (
-              <li key={i.id} className="flex items-center gap-2 border-b border-line py-1.5 text-s last:border-b-0">
+              <li
+                key={i.id}
+                className="flex items-center gap-2 border-b border-line py-1.5 text-s last:border-b-0"
+              >
                 <span className="min-w-0 flex-1 truncate">
                   {i.from ? formatDateRange(i.from, i.to, s) : `تا ${formatDate(i.to, s)}`}
                   <span className="text-muted">

@@ -2,8 +2,8 @@ import { type ReactNode, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import { APP_NAME } from '../../shared/copy';
-import type { Section } from '../../shared/permissions';
-import { useAuthedMe, useCan } from '../lib/me';
+import { can, type Permissions, type Section } from '../../shared/permissions';
+import { useAuthedMe } from '../lib/me';
 import { useLogout } from '../lib/queries';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
@@ -29,10 +29,13 @@ export const NAV: NavItem[] = [
   { to: '/settings', icon: 'filter', label: 'تنظیمات', short: 'تنظیمات' },
 ];
 
-/** The pages this user's role opens. */
+/** The pages a role opens, in sidebar order. */
+export function visibleNav(permissions: Permissions): NavItem[] {
+  return NAV.filter((n) => !n.section || can(permissions, n.section, 'view'));
+}
+
 export function useNav(): NavItem[] {
-  const can = useCan();
-  return NAV.filter((n) => !n.section || can(n.section));
+  return visibleNav(useAuthedMe().permissions);
 }
 
 export function Brand({ size = 36 }: { size?: number }) {
@@ -214,7 +217,12 @@ export function Page({
             <h1 className="truncate text-h1">{title}</h1>
             {subtitle && <span className="text-s text-muted">{subtitle}</span>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {/* Phones: the actions take their own row, so a long title is not squeezed beside them. */}
+          {actions && (
+            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto [&>*:first-child]:max-lg:flex-1">
+              {actions}
+            </div>
+          )}
         </header>
         {children}
       </div>
@@ -224,5 +232,9 @@ export function Page({
 
 /** A row of filters above a list: wraps on phones. */
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center [&>*]:min-w-0">{children}</div>;
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center [&>*]:min-w-0">
+      {children}
+    </div>
+  );
 }

@@ -2,20 +2,16 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { Deposit, Havaleh, Invoice, Payout } from '../../shared/api-types';
-import {
-  HAVALEH_STATUS_LABELS,
-  INVOICE_STATUS_LABELS,
-  invoiceStatus,
-} from '../../shared/balance';
+import { HAVALEH_STATUS_LABELS, INVOICE_STATUS_LABELS, invoiceStatus } from '../../shared/balance';
 import { BASE_CURRENCY } from '../../shared/currencies';
 import { applyDigits, formatDate } from '../../shared/format';
 import type { Section } from '../../shared/permissions';
 import type { ListQuery } from '../../shared/schemas';
+import { Toolbar } from '../app/Shell';
 import { errorMessage } from '../lib/api';
 import { useCan } from '../lib/me';
 import { type RecordKind, useDeleteRecord, useLookup, useRecords, useRestoreRecord } from '../lib/queries';
 import { useSettings } from '../lib/settings';
-import { Toolbar } from '../app/Shell';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Badge, FilterChip } from '../ui/display';
@@ -40,7 +36,11 @@ function CustomerCell({ row }: { row: { customerId: number; customerName: string
   return (
     <span className="flex min-w-0 items-baseline gap-1.5">
       {can('customers') ? (
-        <Link to={`/customers/${row.customerId}`} onClick={(e) => e.stopPropagation()} className="truncate text-ink hover:text-primary">
+        <Link
+          to={`/customers/${row.customerId}`}
+          onClick={(e) => e.stopPropagation()}
+          className="truncate text-ink hover:text-primary"
+        >
           {name}
         </Link>
       ) : (
@@ -219,7 +219,13 @@ function RecordList<K extends RecordKind, T extends Row>({
             className="h-11 lg:w-48"
           />
         )}
-        <CurrencyPicker value={currency} onChange={setCurrency} toman={toman} clearable className="h-11 lg:w-44" />
+        <CurrencyPicker
+          value={currency}
+          onChange={setCurrency}
+          toman={toman}
+          clearable
+          className="h-11 lg:w-44"
+        />
         {statuses && (
           <Select
             aria-label="وضعیت"
@@ -229,7 +235,13 @@ function RecordList<K extends RecordKind, T extends Row>({
             className="h-11 lg:w-44"
           />
         )}
-        <DatePicker value={from} onChange={setFrom} placeholder="از تاریخ" clearable className="h-11 lg:w-40" />
+        <DatePicker
+          value={from}
+          onChange={setFrom}
+          placeholder="از تاریخ"
+          clearable
+          className="h-11 lg:w-40"
+        />
         <DatePicker value={to} onChange={setTo} placeholder="تا تاریخ" clearable className="h-11 lg:w-40" />
         {canDelete && (
           <FilterChip on={deleted} onClick={() => setDeleted((d) => !d)} className="h-11 justify-center">
@@ -314,7 +326,9 @@ function RecordList<K extends RecordKind, T extends Row>({
           </>
         }
       >
-        {removing && <div className="rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-s">{describe(removing)}</div>}
+        {removing && (
+          <div className="rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-s">{describe(removing)}</div>
+        )}
       </ConfirmDialog>
     </div>
   );
@@ -407,13 +421,18 @@ export function HavalehList({ customerId }: { customerId?: number }) {
     {
       key: 'rate',
       header: 'نرخ',
-      cell: (h) => (h.rateRials ? <Money minor={h.rateRials} currency={BASE_CURRENCY} bold={false} /> : <Muted>—</Muted>),
+      cell: (h) =>
+        h.rateRials ? <Money minor={h.rateRials} currency={BASE_CURRENCY} bold={false} /> : <Muted>—</Muted>,
     },
     {
       key: 'base',
       header: 'معادل تومان',
       cell: (h) =>
-        h.baseAmountMinor > 0 ? <Money minor={h.baseAmountMinor} currency={BASE_CURRENCY} /> : <Muted>—</Muted>,
+        h.baseAmountMinor > 0 ? (
+          <Money minor={h.baseAmountMinor} currency={BASE_CURRENCY} />
+        ) : (
+          <Muted>—</Muted>
+        ),
     },
     {
       key: 'status',
@@ -538,7 +557,8 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
       ]}
       describe={(i) => (
         <>
-          فاکتور <Code>{i.number}</Code> {i.supplierName} · <Money minor={i.amountMinor} currency={i.currency} />
+          فاکتور <Code>{i.number}</Code> {i.supplierName} ·{' '}
+          <Money minor={i.amountMinor} currency={i.currency} />
         </>
       )}
       extraActions={(i) =>

@@ -173,7 +173,11 @@ function useSaveWithReceipts<K extends RecordKind>(kind: K, entity: AttachmentEn
   return {
     saving: save.isPending || upload.isPending,
     run: async (
-      { id, input, files }: { id?: number; input: Parameters<typeof save.mutateAsync>[0]['input']; files: File[] },
+      {
+        id,
+        input,
+        files,
+      }: { id?: number; input: Parameters<typeof save.mutateAsync>[0]['input']; files: File[] },
       done: () => void,
       fail: (err: unknown) => void,
     ) => {
@@ -245,7 +249,12 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
           />
         </Field>
         <Field label="کد مشتری" required error={f.errors.code} hint="روی صورتحساب چاپ می‌شود؛ مثل ۷۴۰">
-          <TextInput value={code} dir="ltr" invalid={!!f.errors.code} onChange={(e) => setCode(e.target.value)} />
+          <TextInput
+            value={code}
+            dir="ltr"
+            invalid={!!f.errors.code}
+            onChange={(e) => setCode(e.target.value)}
+          />
         </Field>
       </div>
       <Field label="تلفن" optional error={f.errors.phone}>
@@ -325,7 +334,9 @@ export function DepositForm({
   const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
   const [occurredOn, setOccurredOn] = useState(record?.occurredOn ?? todayISO());
   const [currency, setCurrency] = useState(record?.currency ?? BASE_CURRENCY);
-  const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? BASE_CURRENCY));
+  const [amount, setAmount] = useState(
+    amounts.toText(record?.amountMinor, record?.currency ?? BASE_CURRENCY),
+  );
   const [trackingCode, setTrackingCode] = useState(record?.trackingCode ?? '');
   const [note, setNote] = useState(record?.note ?? '');
   const [files, setFiles] = useState<File[]>([]);
@@ -401,7 +412,12 @@ export function DepositForm({
       </div>
       <div className={twoCols}>
         <Field label="مبلغ" required error={f.errors.amountMinor}>
-          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+          <AmountInput
+            value={amount}
+            onChange={setAmount}
+            currency={currency}
+            invalid={!!f.errors.amountMinor}
+          />
         </Field>
         <Field label="کد پیگیری" optional error={f.errors.trackingCode} hint="صفر ابتدای کد حفظ می‌شود.">
           <TextInput
@@ -583,7 +599,11 @@ export function HavalehForm({
         />
       </Field>
       <div className={twoCols}>
-        <Field label={status === 'closed' ? 'تاریخ بسته‌شدن' : 'تاریخ ثبت'} required error={f.errors.occurredOn}>
+        <Field
+          label={status === 'closed' ? 'تاریخ بسته‌شدن' : 'تاریخ ثبت'}
+          required
+          error={f.errors.occurredOn}
+        >
           <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
         </Field>
         <Field label="ارز حواله" required error={f.errors.currency}>
@@ -626,7 +646,9 @@ export function HavalehForm({
         />
       </Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {fixedSide === 'foreign' ? [foreignField, rateField, tomanField] : [tomanField, rateField, foreignField]}
+        {fixedSide === 'foreign'
+          ? [foreignField, rateField, tomanField]
+          : [tomanField, rateField, foreignField]}
       </div>
       {differs && suggested !== null && (
         <Banner
@@ -771,7 +793,12 @@ export function InvoiceForm({
           />
         </Field>
         <Field label="مبلغ فاکتور" required error={f.errors.amountMinor}>
-          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+          <AmountInput
+            value={amount}
+            onChange={setAmount}
+            currency={currency}
+            invalid={!!f.errors.amountMinor}
+          />
         </Field>
       </div>
       <Field label="شرح" optional error={f.errors.note} hint="کالا، شمارهٔ سفارش…">
@@ -942,7 +969,12 @@ export function PayoutForm({
           />
         </Field>
         <Field label={`مبلغ (${currencyLabel(currency)})`} required error={f.errors.amountMinor}>
-          <AmountInput value={amount} onChange={setAmount} currency={currency} invalid={!!f.errors.amountMinor} />
+          <AmountInput
+            value={amount}
+            onChange={setAmount}
+            currency={currency}
+            invalid={!!f.errors.amountMinor}
+          />
         </Field>
       </div>
       <Field label="شمارهٔ پیگیری" optional error={f.errors.reference}>
