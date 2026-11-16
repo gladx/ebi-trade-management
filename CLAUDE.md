@@ -43,7 +43,7 @@ bun check                   # type check
 bun fmt                     # format; `bun fmt --check` in CI
 bun run lint                # Biome lint rules
 bun run test                # unit + API integration
-bun run admin:create <username> ["name"]   # a user with the «مدیر» role (password: ADMIN_PASSWORD or prompt)
+bun run admin:create <username> ["name"]   # a «مدیر سیستم» user (password: ADMIN_PASSWORD or prompt)
 bun run seed [--reset]      # the two sample statements + demo users (see scripts/seed.ts); --reset DELETES the DB
 bun run build               # single-file executable → dist/trade (build:linux, build:js as in package.json)
 ```
@@ -54,16 +54,35 @@ bun run build               # single-file executable → dist/trade (build:linux
   the role. Never add per-user filtering to a query; add a permission check to the route.
 - `src/shared/permissions.ts`: sections (`customers, deposits, havalehs, payouts, invoices, suppliers,
 reports, users, activity, settings`) × levels (`none < view < edit < delete`, each includes the ones
-  under it; `SECTION_LEVELS` says which levels a section has). A role stores one level per section; the
-  system role «مدیر» (`roles.system`) always has everything and cannot be edited or removed.
+  under it; `SECTION_LEVELS` says which levels a section has). A role stores one level per section.
 - **The server is the authority:** every route is `guarded(section, level)` or checks with
-  `requirePermission`. The client's `useCan()` and `visibleNav()` only hide what would be refused.
-  A new route without a guard is a bug; `authed()` is for what every user may do (own profile, `/api/lookup`).
+  `requirePermission` / `requireSystem`. The client's `useCan()` and `visibleNav()` only hide what would be
+  refused. A new route without a guard is a bug; `authed()` is for what every user may do (own profile,
+  `/api/lookup`).
 - `/api/lookup` and `/api/lookup/invoices` give names for pickers to every signed-in user, so someone who
   may record deposits can pick a customer without the «مشتریان» section.
-- Guards that keep the door open: nobody disables themselves or changes their own role; the last active
-  «مدیر» cannot be disabled or demoted; a role in use cannot be deleted. A disabled user's sessions end at
-  once (`readSession` refuses them).
+
+### Roles (owner decision)
+
+- **«مدیر سیستم»** (`roles.system`, `SYSTEM_ROLE_NAME`) is the technical manager: every permission, no edit
+  window, the only one who defines roles (`POST/PATCH/DELETE /api/roles` call `requireSystem`), and
+  **hidden from everyone who does not hold it**: its users are left out of `/api/users`, its role out of
+  `/api/roles`, both answer as if they did not exist by id (404 / «نقش پیدا نشد»). It cannot be edited or
+  removed. `bun run admin:create` makes one.
+- **«مدیر»** is the business owner, usually not technical: an _ordinary_ role (starter: everything, users at
+  «مشاهده»). The technical manager can narrow it like any other; nothing in code may special-case its name
+  except the one-time upgrade in `ensureDefaults` (`OWNER_ROLE_NAME`).
+- **«حسابدار»**, **«مشاهده‌گر»**: starter roles, editable.
+- A non-system role with «کاربران: ثبت و ویرایش» manages ordinary users only and hands out no more than it
+  has (`withinPermissions`): it can give a user only a role within its own permissions (`ROLE_ABOVE_YOU`)
+  and cannot change a user who has more (`USER_ABOVE_YOU`). Nobody disables themselves or changes their own
+  role; a role in use cannot be deleted; a disabled user's sessions end at once.
+- **Edit window** (`roles.editWindowDays`, null = none; set in the role form by «مدیر سیستم»): N days after
+  a money record was _recorded_ (`createdAt`, not its own date) the role can only look at it. Edit, delete,
+  restore and adding or removing its receipts answer 403 `EDIT_WINDOW_PASSED` (`requireEditWindow` in
+  `http.ts`, called in every such route of deposits, havalehs, invoices, payouts and attachments); the
+  client mirrors it (`useEditLocked`, read-only forms). Recording new ones is never limited. A new route
+  that changes an existing money record must call `requireEditWindow`.
 
 ## Activity log
 
@@ -71,7 +90,9 @@ reports, users, activity, settings`) × levels (`none < view < edit < delete`, e
 `src/server/activity.ts` is called with the transaction handle of the change it describes, so a change and
 its line are saved together. Logged: sign-in, failed sign-in, sign-out, every create / edit / delete /
 restore / disable / enable, password changes, receipts attached or removed, statements issued, role and
-settings changes. `summary` is one Persian sentence that reads on its own; `changes` are field diffs already
+settings changes. Nothing is removed for anyone, but a reader without «مدیر سیستم» does not see the
+technical manager in it (`routes/admin.ts`): their sign-ins and the lines about their own account are left
+out, and what they did in the books shows as «مدیر سیستم» without name, id or address. `summary` is one Persian sentence that reads on its own; `changes` are field diffs already
 worded for display (`diffFields`, amounts with `logMoney`, dates with `logDate`: Jalali, Latin digits).
 A new write route must log; an edit that changes nothing logs nothing.
 

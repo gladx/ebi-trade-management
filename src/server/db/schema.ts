@@ -13,9 +13,11 @@ const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 export const roles = sqliteTable('roles', {
   id: integer().primaryKey({ autoIncrement: true }),
   name: text().notNull().unique(),
-  /** The built-in «مدیر»: full access, never edited or removed. */
+  /** The built-in «مدیر سیستم»: full access, hidden from other roles, never edited or removed. */
   system: integer({ mode: 'boolean' }).notNull().default(false),
   permissions: text({ mode: 'json' }).$type<Permissions>().notNull(),
+  /** Days after recording during which the role may still change a money record; null = always. */
+  editWindowDays: integer('edit_window_days'),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
 });

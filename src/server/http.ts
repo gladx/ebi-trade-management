@@ -3,7 +3,7 @@ import { type z, ZodError, type ZodType } from 'zod';
 
 import type { ApiErrorBody } from '../shared/api-types';
 import { ERROR_COPY } from '../shared/copy';
-import { can, type Level, type Section } from '../shared/permissions';
+import { can, isPastEditWindow, type Level, type Section } from '../shared/permissions';
 import { readSession, SESSION_COOKIE, sessionCookie, type SessionUser } from './auth';
 import type { DB } from './db';
 import type { DocumentRenderer } from './documents';
@@ -116,6 +116,25 @@ export function paramId(ctx: Ctx, name = 'id'): number {
 /** Throws 403 unless the user's role reaches `level` in `section`. */
 export function requirePermission(ctx: AuthedCtx, section: Section, level: Level) {
   if (!can(ctx.user.permissions, section, level)) throw forbidden();
+}
+
+/** Throws 403 unless the user holds the system «مدیر سیستم» role. */
+export function requireSystem(ctx: AuthedCtx) {
+  if (!ctx.user.role.system) throw forbidden();
+}
+
+/**
+ * Throws 403 when a money record recorded at `createdAt` is past the edit window of the user's role
+ * (roles.editWindowDays): it can then no longer be edited, deleted, restored or given receipts by them.
+ */
+export function requireEditWindow(ctx: AuthedCtx, createdAt: string) {
+  const { role } = ctx.user;
+  if (role.system || !isPastEditWindow(createdAt, role.editWindowDays)) return;
+  throw new ApiError(
+    403,
+    'EDIT_WINDOW_PASSED',
+    `مهلت ${role.editWindowDays} روزهٔ نقش «${role.name}» برای تغییر این رکورد گذشته است.`,
+  );
 }
 
 export function createRouter(deps: Deps) {

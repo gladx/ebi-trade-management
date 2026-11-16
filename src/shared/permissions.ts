@@ -51,7 +51,7 @@ export const SECTION_LEVELS: Record<Section, readonly Level[]> = {
   invoices: LEVELS,
   suppliers: ['none', 'view', 'edit'],
   reports: ['none', 'view'],
-  users: LEVELS,
+  users: ['none', 'view', 'edit'],
   activity: ['none', 'view'],
   settings: ['none', 'view', 'edit'],
 };
@@ -60,7 +60,7 @@ const fill = (pick: (s: Section) => Level) =>
   Object.fromEntries(SECTIONS.map((s) => [s, pick(s)])) as Permissions;
 
 export const NO_ACCESS: Permissions = fill(() => 'none');
-/** The system «مدیر» role: the highest level of every section. */
+/** The system «مدیر سیستم» role: the highest level of every section. */
 export const FULL_ACCESS: Permissions = fill((s) => SECTION_LEVELS[s].at(-1)!);
 
 export function can(perms: Permissions, section: Section, level: Level): boolean {
@@ -79,32 +79,65 @@ export function normalizePermissions(input: unknown): Permissions {
   });
 }
 
-/** Roles a new organisation starts with, beside the system «مدیر»; both can be edited or removed. */
-export const STARTER_ROLES: { name: string; permissions: Permissions }[] = [
+/** Whether `inner` asks for nothing `outer` does not have: every section at the same level or lower. */
+export function withinPermissions(inner: Permissions, outer: Permissions): boolean {
+  return SECTIONS.every((s) => LEVELS.indexOf(inner[s] ?? 'none') <= LEVELS.indexOf(outer[s] ?? 'none'));
+}
+
+/* ---------------------------------------------------------------- roles */
+
+/**
+ * The built-in technical manager: every permission, defines users and roles, and is hidden from everyone
+ * who does not hold it. It is the only role that cannot be edited or removed.
+ */
+export const SYSTEM_ROLE_NAME = 'مدیر سیستم';
+/** The business owner's role: an ordinary role the technical manager may narrow. */
+export const OWNER_ROLE_NAME = 'مدیر';
+
+export type StarterRole = {
+  name: string;
+  permissions: Permissions;
+  /** Days after recording during which the role may still change a money record; null = always. */
+  editWindowDays: number | null;
+};
+
+const money = (level: Level) => ({
+  deposits: level,
+  havalehs: level,
+  payouts: level,
+  invoices: level,
+});
+
+/** Roles a new organisation starts with, beside the system one; all can be edited or removed. */
+export const STARTER_ROLES: StarterRole[] = [
+  {
+    name: OWNER_ROLE_NAME,
+    // Everything in the business, and who the users are; defining users and roles stays with «مدیر سیستم».
+    permissions: { ...FULL_ACCESS, users: 'view' },
+    editWindowDays: null,
+  },
   {
     name: 'حسابدار',
-    permissions: {
-      ...NO_ACCESS,
-      customers: 'edit',
-      deposits: 'edit',
-      havalehs: 'edit',
-      payouts: 'edit',
-      invoices: 'edit',
-      suppliers: 'edit',
-      reports: 'view',
-    },
+    permissions: { ...NO_ACCESS, ...money('edit'), customers: 'edit', suppliers: 'edit', reports: 'view' },
+    editWindowDays: 10,
   },
   {
     name: 'مشاهده‌گر',
-    permissions: {
-      ...NO_ACCESS,
-      customers: 'view',
-      deposits: 'view',
-      havalehs: 'view',
-      payouts: 'view',
-      invoices: 'view',
-      suppliers: 'view',
-      reports: 'view',
-    },
+    permissions: { ...NO_ACCESS, ...money('view'), customers: 'view', suppliers: 'view', reports: 'view' },
+    editWindowDays: null,
   },
 ];
+
+/* ---------------------------------------------------------------- edit window */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const MAX_EDIT_WINDOW_DAYS = 3650;
+
+/**
+ * Whether a record recorded at `createdAt` is past a role's edit window: after `days` days it can no
+ * longer be edited, deleted, restored or given receipts by that role. No window (null) never locks.
+ */
+export function isPastEditWindow(createdAt: string, days: number | null | undefined, now = Date.now()) {
+  if (days == null) return false;
+  return now - Date.parse(createdAt) > days * DAY_MS;
+}

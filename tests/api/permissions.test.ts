@@ -8,13 +8,17 @@ const today = todayISO();
 describe('roles and permissions', () => {
   const t = startTestServer();
 
-  test('a fresh database has the system role and two starter roles', async () => {
+  test('a fresh database has the system role and three starter roles', async () => {
     const boss = await admin(t);
     const { roles } = (await boss.get('/api/roles')).data;
-    expect(roles.map((r: any) => r.name)).toEqual(['مدیر', 'حسابدار', 'مشاهده‌گر']);
+    expect(roles.map((r: any) => r.name)).toEqual(['مدیر سیستم', 'مدیر', 'حسابدار', 'مشاهده‌گر']);
     expect(roles[0].system).toBe(true);
     expect(roles[0].permissions.deposits).toBe('delete');
-    expect(roles[2].permissions.deposits).toBe('view');
+    // The owner runs the business and sees who the users are; defining them is the technical manager's.
+    expect(roles[1]).toMatchObject({ system: false, editWindowDays: null });
+    expect(roles[1].permissions).toMatchObject({ deposits: 'delete', settings: 'edit', users: 'view' });
+    expect(roles[2].editWindowDays).toBe(10);
+    expect(roles[3].permissions.deposits).toBe('view');
   });
 
   test('a view-only role reads but every write is 403', async () => {
@@ -176,10 +180,10 @@ describe('managing users', () => {
     expect((await third.patch(`/api/users/${boss.userId}`, { disabled: true })).status).toBe(200);
     const last = await boss.get('/api/me');
     expect(last.status).toBe(401);
-    // «third» is now the only active manager: a user manager who is not one cannot disable them.
+    // «third» is now the only active technical manager; for a user manager who is not one, they are not there.
     const helper = await member(t2, { users: 'edit' });
     const res = await helper.patch(`/api/users/${third.userId}`, { disabled: true });
-    expect(res.status).toBe(409);
-    expect(res.data.error.code).toBe('LAST_ADMIN');
+    expect(res.status).toBe(404);
+    expect((await third.get('/api/me')).status).toBe(200);
   });
 });

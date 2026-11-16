@@ -6,8 +6,17 @@ import { toLatinDigits } from '../../shared/text';
 import { diffFields, logActivity, logDate, logMoney } from '../activity';
 import type { Conn } from '../db';
 import { customers, invoices, payouts, suppliers, users } from '../db/schema';
-import { ApiError, invalid, notFound, paramId, parseBody, parseQuery, type Router } from '../http';
-import { activeCustomer, activeSupplier, attachmentCount, nowIso } from '../repo';
+import {
+  ApiError,
+  invalid,
+  notFound,
+  paramId,
+  parseBody,
+  parseQuery,
+  requireEditWindow,
+  type Router,
+} from '../http';
+import { activeCustomer, activeSupplier, attachmentCount, nowIso, recorderName } from '../repo';
 
 const deletedFirst = () =>
   new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
@@ -30,7 +39,7 @@ const invoiceCols = {
   amountMinor: invoices.amountMinor,
   paidMinor,
   note: invoices.note,
-  createdByName: users.name,
+  createdByName: recorderName,
   createdAt: invoices.createdAt,
   updatedAt: invoices.updatedAt,
   deletedAt: invoices.deletedAt,
@@ -80,7 +89,7 @@ const payoutCols = {
   amountMinor: payouts.amountMinor,
   reference: payouts.reference,
   note: payouts.note,
-  createdByName: users.name,
+  createdByName: recorderName,
   createdAt: payouts.createdAt,
   updatedAt: payouts.updatedAt,
   deletedAt: payouts.deletedAt,
@@ -231,6 +240,7 @@ export function registerInvoiceRoutes(r: Router) {
     const id = paramId(ctx);
     const input = await parseBody(ctx, invoiceInput);
     const before = getInvoice(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
     if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
@@ -269,6 +279,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('DELETE', '/api/invoices/:id', 'invoices', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getInvoice(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) return;
     if (before.paidMinor > 0) {
       throw new ApiError(
@@ -291,6 +302,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('POST', '/api/invoices/:id/restore', 'invoices', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getInvoice(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) {
       ctx.db.transaction((tx) => {
         tx.update(invoices).set({ deletedAt: null }).where(eq(invoices.id, id)).run();
@@ -383,6 +395,7 @@ export function registerInvoiceRoutes(r: Router) {
     const id = paramId(ctx);
     const input = await parseBody(ctx, payoutInput);
     const before = getPayout(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
     if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
@@ -411,6 +424,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('DELETE', '/api/payouts/:id', 'payouts', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getPayout(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) return;
     ctx.db.transaction((tx) => {
       tx.update(payouts).set({ deletedAt: nowIso() }).where(eq(payouts.id, id)).run();
@@ -426,6 +440,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('POST', '/api/payouts/:id/restore', 'payouts', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getPayout(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) {
       // Its invoice may have gone or changed while it was deleted.
       checkInvoice(ctx.db, before);

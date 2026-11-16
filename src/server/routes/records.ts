@@ -8,8 +8,8 @@ import { toLatinDigits } from '../../shared/text';
 import { diffFields, logActivity, logDate, logMoney } from '../activity';
 import type { Conn } from '../db';
 import { customers, deposits, havalehs, users } from '../db/schema';
-import { ApiError, notFound, paramId, parseBody, parseQuery, type Router } from '../http';
-import { activeCustomer, attachmentCount, nowIso } from '../repo';
+import { ApiError, notFound, paramId, parseBody, parseQuery, requireEditWindow, type Router } from '../http';
+import { activeCustomer, attachmentCount, nowIso, recorderName } from '../repo';
 
 const deletedFirst = () =>
   new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
@@ -26,7 +26,7 @@ const depositCols = {
   amountMinor: deposits.amountMinor,
   trackingCode: deposits.trackingCode,
   note: deposits.note,
-  createdByName: users.name,
+  createdByName: recorderName,
   createdAt: deposits.createdAt,
   updatedAt: deposits.updatedAt,
   deletedAt: deposits.deletedAt,
@@ -73,7 +73,7 @@ const havalehCols = {
   rateRials: havalehs.rateRials,
   baseAmountMinor: havalehs.baseAmountMinor,
   note: havalehs.note,
-  createdByName: users.name,
+  createdByName: recorderName,
   createdAt: havalehs.createdAt,
   updatedAt: havalehs.updatedAt,
   deletedAt: havalehs.deletedAt,
@@ -191,6 +191,7 @@ export function registerRecordRoutes(r: Router) {
     const id = paramId(ctx);
     const input = await parseBody(ctx, depositInput);
     const before = getDeposit(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
     const deposit = ctx.db.transaction((tx) => {
@@ -217,6 +218,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('DELETE', '/api/deposits/:id', 'deposits', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getDeposit(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) return;
     ctx.db.transaction((tx) => {
       tx.update(deposits).set({ deletedAt: nowIso() }).where(eq(deposits.id, id)).run();
@@ -232,6 +234,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('POST', '/api/deposits/:id/restore', 'deposits', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getDeposit(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) {
       ctx.db.transaction((tx) => {
         tx.update(deposits).set({ deletedAt: null }).where(eq(deposits.id, id)).run();
@@ -322,6 +325,7 @@ export function registerRecordRoutes(r: Router) {
     const id = paramId(ctx);
     const input = await parseBody(ctx, havalehInput);
     const before = getHavaleh(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     const moved = input.customerId !== before.customerId;
     if (moved) activeCustomer(ctx.db, input.customerId);
@@ -357,6 +361,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('DELETE', '/api/havalehs/:id', 'havalehs', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getHavaleh(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) return;
     ctx.db.transaction((tx) => {
       tx.update(havalehs).set({ deletedAt: nowIso() }).where(eq(havalehs.id, id)).run();
@@ -372,6 +377,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('POST', '/api/havalehs/:id/restore', 'havalehs', 'delete', (ctx) => {
     const id = paramId(ctx);
     const before = getHavaleh(ctx.db, id);
+    requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) {
       ctx.db.transaction((tx) => {
         tx.update(havalehs).set({ deletedAt: null }).where(eq(havalehs.id, id)).run();

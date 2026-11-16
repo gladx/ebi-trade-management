@@ -14,8 +14,9 @@ describe('the menu follows the role', () => {
     expect(paths(visibleNav(NO_ACCESS))).toEqual(['/', '/settings']);
   });
 
-  test('the starter roles see the money pages and reports, not users or the log', () => {
-    for (const role of STARTER_ROLES) {
+  test('the owner sees everything; the accountant and the viewer see the money pages and reports', () => {
+    expect(visibleNav(STARTER_ROLES[0]!.permissions)).toEqual(NAV);
+    for (const role of STARTER_ROLES.slice(1)) {
       const shown = paths(visibleNav(role.permissions));
       expect(shown).toEqual([
         '/',

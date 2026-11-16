@@ -4,9 +4,10 @@ import type { Me, OrgSettings } from '../shared/api-types';
 import { type Balances, mergeBalances } from '../shared/balance';
 import { BASE_CURRENCY } from '../shared/currencies';
 import { DEFAULT_SETTINGS } from '../shared/format';
+import { SYSTEM_ROLE_NAME } from '../shared/permissions';
 import type { SessionUser } from './auth';
 import type { Conn } from './db';
-import { customers, deposits, havalehs, payouts, settings, suppliers } from './db/schema';
+import { customers, deposits, havalehs, payouts, settings, suppliers, users } from './db/schema';
 import { ApiError, notFound } from './http';
 
 export const nowIso = () => new Date().toISOString();
@@ -22,7 +23,12 @@ export function meOf(db: Conn, user: SessionUser): Me {
     id: user.id,
     name: user.name,
     username: user.username,
-    role: { id: user.role.id, name: user.role.name, system: user.role.system },
+    role: {
+      id: user.role.id,
+      name: user.role.name,
+      system: user.role.system,
+      editWindowDays: user.role.system ? null : user.role.editWindowDays,
+    },
     permissions: user.permissions,
     settings: { ...DEFAULT_SETTINGS, ...user.settings },
     org: orgSettings(db),
@@ -122,3 +128,12 @@ export function customerBalances(
 /** Number of live receipts of a record, as a correlated subquery. */
 export const attachmentCount = (entity: string, idColumn: AnyColumn) =>
   sql<number>`(select count(*) from attachments a where a.entity = ${entity} and a.entity_id = ${idColumn} and a.deleted_at is null)`;
+
+/**
+ * Who recorded something, as everyone may read it: a holder of «مدیر سیستم» is named by the role, never by
+ * name (the technical manager is hidden from the other users; the activity log names them to their peers).
+ * For queries that join `users` as the recorder.
+ */
+export const recorderName = sql<
+  string | null
+>`case when (select sr.system from roles sr where sr.id = ${users.roleId}) = 1 then ${SYSTEM_ROLE_NAME} else ${users.name} end`;

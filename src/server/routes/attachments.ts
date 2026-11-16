@@ -14,7 +14,7 @@ import { attachmentEntity } from '../../shared/schemas';
 import { logActivity } from '../activity';
 import type { Conn } from '../db';
 import { attachments, deposits, havalehs, invoices, payouts } from '../db/schema';
-import { ApiError, notFound, paramId, requirePermission, type Router } from '../http';
+import { ApiError, notFound, paramId, requireEditWindow, requirePermission, type Router } from '../http';
 import { nowIso } from '../repo';
 
 /** A record's receipts follow the permissions of the section the record is in. */
@@ -43,7 +43,7 @@ const cols = {
 function owner(db: Conn, entity: AttachmentEntity, id: number) {
   const table = TABLE_OF[entity];
   const row = db
-    .select({ id: table.id, deletedAt: table.deletedAt })
+    .select({ id: table.id, deletedAt: table.deletedAt, createdAt: table.createdAt })
     .from(table)
     .where(eq(table.id, id))
     .get();
@@ -104,6 +104,7 @@ export function registerAttachmentRoutes(r: Router) {
     requirePermission(ctx, SECTION_OF[entity], 'edit');
     const record = owner(ctx.db, entity, paramId(ctx, 'entityId'));
     if (record.deletedAt) throw new ApiError(409, 'RECORD_DELETED', 'رکورد حذف‌شده را ابتدا بازیابی کنید.');
+    requireEditWindow(ctx, record.createdAt);
     let form: FormData;
     try {
       form = await ctx.req.formData();
@@ -178,6 +179,8 @@ export function registerAttachmentRoutes(r: Router) {
   r.authed('DELETE', '/api/attachments/:id', (ctx) => {
     const a = liveAttachment(ctx.db, paramId(ctx));
     requirePermission(ctx, SECTION_OF[a.entity], 'edit');
+    // A receipt is part of its record: it goes only while the record may still be changed.
+    requireEditWindow(ctx, owner(ctx.db, a.entity, a.entityId).createdAt);
     ctx.db.transaction((tx) => {
       tx.update(attachments).set({ deletedAt: nowIso() }).where(eq(attachments.id, a.id)).run();
       logActivity(tx, ctx, {

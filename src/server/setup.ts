@@ -7,7 +7,7 @@ import type { DB } from './db';
 import { roles, users } from './db/schema';
 
 /**
- * Creates a user straight in the database: the first «مدیر» (scripts/create-admin.ts), the sample data
+ * Creates a user straight in the database: the first «مدیر سیستم» (scripts/create-admin.ts), the sample data
  * (scripts/seed.ts) and the tests. Everyone else is created by a signed-in manager through the API.
  */
 export async function createUser(

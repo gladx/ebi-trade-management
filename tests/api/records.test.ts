@@ -75,7 +75,8 @@ describe('deposits', () => {
     expect(dep.currency).toBe('IRR');
     expect(dep.trackingCode).toBe('067124');
     expect(dep.customerName).toBe('مشتری واریزی');
-    expect(dep.createdByName).toBe('ثبت‌کننده');
+    // Recorded by a technical manager: named by the role, never by name.
+    expect(dep.createdByName).toBe('مدیر سیستم');
 
     const edited = await c.patch(`/api/deposits/${dep.id}`, { ...body, amountMinor: rials(120_000_000) });
     expect(edited.data.deposit.amountMinor).toBe(rials(120_000_000));

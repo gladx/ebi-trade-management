@@ -9,6 +9,9 @@ import { customers, deposits, havalehs, payouts, suppliers } from '../src/server
 import { normalizeSearch } from '../src/shared/text';
 import { fen, iso, rials, type Sample } from './sample-data';
 
+/** The samples are old records: recorded on their own day, past any short edit window. */
+const recordedOn = (day: string) => `${day}T08:00:00.000Z`;
+
 export function loadSample(db: DB, sample: Sample, createdBy: number): number {
   return db.transaction((tx) => {
     const customer = tx
@@ -25,6 +28,7 @@ export function loadSample(db: DB, sample: Sample, createdBy: number): number {
         .values({
           customerId: customer.id,
           occurredOn: iso(m, d),
+          createdAt: recordedOn(iso(m, d)),
           currency: 'IRR',
           amountMinor: rials(tomans),
           trackingCode,
@@ -38,6 +42,7 @@ export function loadSample(db: DB, sample: Sample, createdBy: number): number {
           customerId: customer.id,
           seq: i + 1,
           occurredOn: iso(h.m, h.d),
+          createdAt: recordedOn(iso(h.m, h.d)),
           currency: 'CNY',
           status: 'closed',
           fixedSide: h.fixedSide,
@@ -57,6 +62,7 @@ export function loadSample(db: DB, sample: Sample, createdBy: number): number {
           customerId: customer.id,
           supplierId: supplier.id,
           occurredOn: iso(p.m, p.d),
+          createdAt: recordedOn(iso(p.m, p.d)),
           currency: 'CNY',
           amountMinor: fen(p.yuan),
           createdBy,

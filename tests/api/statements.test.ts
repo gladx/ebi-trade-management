@@ -72,7 +72,7 @@ describe('statements of the two samples', () => {
     });
     expect(issued.status).toBe(201);
     const st = issued.data.statement;
-    expect(st).toMatchObject({ from: STAR.from, to: STAR.to, issuedByName: 'صادرکننده' });
+    expect(st).toMatchObject({ from: STAR.from, to: STAR.to, issuedByName: 'مدیر سیستم' });
     expect((await c.get(`/api/customers/${customerId}/statements`)).data.items[0].id).toBe(st.id);
 
     const pdf = await c.get(`/api/statements/${st.id}/pdf`);

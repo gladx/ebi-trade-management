@@ -15,7 +15,8 @@ describe('sign-in', () => {
     expect(me.status).toBe(200);
     expect(me.data.user.name).toBe('سارا مدیر');
     expect(me.data.user.role.system).toBe(true);
-    expect(me.data.user.permissions.users).toBe('delete');
+    expect(me.data.user.permissions.users).toBe('edit');
+    expect(me.data.user.role.editWindowDays).toBeNull();
     expect(me.data.user.org.currencies).toContain('CNY');
     expect((await c.post('/api/auth/logout')).status).toBe(204);
     expect((await c.get('/api/me')).status).toBe(401);

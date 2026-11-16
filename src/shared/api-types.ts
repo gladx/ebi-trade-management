@@ -17,7 +17,7 @@ export type Me = {
   id: number;
   name: string;
   username: string;
-  role: { id: number; name: string; system: boolean };
+  role: { id: number; name: string; system: boolean; editWindowDays: number | null };
   permissions: Permissions;
   settings: UserSettings;
   org: OrgSettings;
@@ -29,6 +29,8 @@ export type UserItem = {
   username: string;
   roleId: number;
   roleName: string;
+  /** Holds «مدیر سیستم»: only listed for others who do. */
+  system: boolean;
   disabledAt: string | null;
   lastLoginAt: string | null;
   createdAt: string;
@@ -37,9 +39,11 @@ export type UserItem = {
 export type Role = {
   id: number;
   name: string;
-  /** The built-in «مدیر»: every permission, cannot be changed or removed. */
+  /** The built-in «مدیر سیستم»: every permission, hidden from other roles, cannot be changed or removed. */
   system: boolean;
   permissions: Permissions;
+  /** Days after recording during which the role may still change a money record; null = always. */
+  editWindowDays: number | null;
   userCount: number;
 };
 

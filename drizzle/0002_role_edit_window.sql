@@ -1,0 +1,1 @@
+ALTER TABLE `roles` ADD `edit_window_days` integer;

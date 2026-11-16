@@ -9,7 +9,7 @@ import type { Section } from '../../shared/permissions';
 import type { ListQuery } from '../../shared/schemas';
 import { Toolbar } from '../app/Shell';
 import { errorMessage } from '../lib/api';
-import { useCan } from '../lib/me';
+import { useCan, useEditLocked } from '../lib/me';
 import { type RecordKind, useDeleteRecord, useLookup, useRecords, useRestoreRecord } from '../lib/queries';
 import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
@@ -23,7 +23,7 @@ import { DepositForm, HavalehForm, InvoiceForm, PayoutForm } from './forms';
 import { CurrencyPicker, DatePicker, OptionPicker } from './pickers';
 import { type Column, DataTable, LoadMore, Money, Sums } from './table';
 
-type Row = { id: number; deletedAt: string | null; attachmentCount: number };
+type Row = { id: number; createdAt: string; deletedAt: string | null; attachmentCount: number };
 type FormState<T> = { record: T | null } | null;
 
 const PAGE = 100;
@@ -153,10 +153,12 @@ function RecordList<K extends RecordKind, T extends Row>({
   const filtered = !!(params.q || customer || supplier || currency || params.status || from || to);
   const canEdit = can(section, 'edit');
   const canDelete = can(section, 'delete');
+  const locked = useEditLocked();
 
+  // Past the role's edit window a record can only be looked at.
   const actions = (row: T): MenuItem[] =>
     row.deletedAt
-      ? canDelete
+      ? canDelete && !locked(row.createdAt)
         ? [
             {
               label: 'بازیابی',
@@ -172,11 +174,11 @@ function RecordList<K extends RecordKind, T extends Row>({
       : [
           ...(extraActions?.(row) ?? []),
           {
-            label: canEdit ? 'ویرایش' : 'مشاهده',
-            icon: canEdit ? 'edit' : 'eye',
+            label: canEdit && !locked(row.createdAt) ? 'ویرایش' : 'مشاهده',
+            icon: canEdit && !locked(row.createdAt) ? 'edit' : 'eye',
             onSelect: () => setForm({ record: row }),
           },
-          ...(canDelete
+          ...(canDelete && !locked(row.createdAt)
             ? [{ label: 'حذف', icon: 'trash' as const, danger: true, onSelect: () => setRemoving(row) }]
             : []),
         ];

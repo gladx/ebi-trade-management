@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ATTACHMENT_ENTITIES } from './api-types';
 import { BASE_CURRENCY, isForeignCurrency, isKnownCurrency } from './currencies';
 import { isValidISODate, MAX_AMOUNT_MINOR } from './format';
+import { MAX_EDIT_WINDOW_DAYS } from './permissions';
 import { toLatinDigits } from './text';
 
 const REQUIRED = 'این فیلد الزامی است.';
@@ -69,6 +70,13 @@ export type UserPatch = z.input<typeof userPatch>;
 export const roleInput = z.object({
   name: requiredText(60),
   permissions: z.record(z.string(), z.enum(['none', 'view', 'edit', 'delete'])),
+  editWindowDays: z
+    .number({ error: 'تعداد روز را وارد کنید.' })
+    .int('تعداد روز باید عدد صحیح باشد.')
+    .min(1, 'دست‌کم یک روز.')
+    .max(MAX_EDIT_WINDOW_DAYS, 'تعداد روز بیش از حد بزرگ است.')
+    .nullish()
+    .transform((v) => v ?? null),
 });
 export type RoleInput = z.input<typeof roleInput>;
 

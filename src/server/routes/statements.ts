@@ -10,7 +10,7 @@ import type { Conn } from '../db';
 import { customers, deposits, havalehs, invoices, payouts, statements, suppliers, users } from '../db/schema';
 import { statementPdf } from '../documents';
 import { notFound, paramId, parseBody, parseQuery, type Router } from '../http';
-import { customerBalances, getCustomer, orgSettings } from '../repo';
+import { customerBalances, getCustomer, orgSettings, recorderName } from '../repo';
 
 type Period = { from: string | null; to: string; declaredTotalMinor: number | null; note: string | null };
 
@@ -76,7 +76,7 @@ const issuedCols = {
   to: statements.toDate,
   declaredTotalMinor: statements.declaredTotalMinor,
   note: statements.note,
-  issuedByName: users.name,
+  issuedByName: recorderName,
   issuedAt: statements.issuedAt,
 };
 

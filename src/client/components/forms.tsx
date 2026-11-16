@@ -13,6 +13,7 @@ import type {
 import { type FixedSide, havalehCounterpart, type HavalehStatus } from '../../shared/balance';
 import { BASE_CURRENCY, currencyLabel, currencyName } from '../../shared/currencies';
 import { formatMoney, todayISO } from '../../shared/format';
+import { isPastEditWindow, type Section } from '../../shared/permissions';
 import {
   customerInput,
   depositInput,
@@ -78,6 +79,8 @@ function FormDialog({
   submitLabel,
   extraAction,
   general,
+  locked,
+  receipts,
   children,
   width,
 }: {
@@ -88,6 +91,10 @@ function FormDialog({
   submitLabel: string;
   extraAction?: ReactNode;
   general: string | null;
+  /** Why the record can only be looked at; the fields are then disabled and nothing is saved. */
+  locked?: string | null;
+  /** The record's receipts: under the fields, and still openable when the form is locked. */
+  receipts?: ReactNode;
   children: ReactNode;
   width?: number;
 }) {
@@ -96,16 +103,18 @@ function FormDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={title}
+      title={locked ? title.replace(/^ویرایش /, 'مشاهدهٔ ') : title}
       width={width}
       footer={
         <>
-          <Button type="submit" form={formId} loading={saving}>
-            {submitLabel}
-          </Button>
-          {extraAction}
+          {!locked && (
+            <Button type="submit" form={formId} loading={saving}>
+              {submitLabel}
+            </Button>
+          )}
+          {!locked && extraAction}
           <Button variant="ghost" onClick={onClose}>
-            انصراف
+            {locked ? 'بستن' : 'انصراف'}
           </Button>
         </>
       }
@@ -116,14 +125,33 @@ function FormDialog({
         className="flex flex-col gap-4"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          onSubmit();
+          if (!locked) onSubmit();
         }}
       >
         {general && <Banner tone="neg">{general}</Banner>}
-        {children}
+        {locked && (
+          <Banner tone="warn" icon="lock" center>
+            {locked}
+          </Banner>
+        )}
+        <fieldset disabled={!!locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          {children}
+        </fieldset>
+        {receipts}
       </form>
     </Dialog>
   );
+}
+
+/** Why a money record's form is read-only for the signed-in user, or null when they may save it. */
+function useLock(section: Section, record: { createdAt: string } | null | undefined): string | null {
+  const can = useCan();
+  const { role } = useAuthedMe();
+  if (!can(section, 'edit')) return 'نقش شما فقط اجازهٔ مشاهدهٔ این بخش را دارد.';
+  if (record && isPastEditWindow(record.createdAt, role.editWindowDays)) {
+    return `مهلت ${role.editWindowDays} روزهٔ نقش «${role.name}» برای تغییر این رکورد گذشته است.`;
+  }
+  return null;
 }
 
 const twoCols = 'grid grid-cols-1 gap-4 sm:grid-cols-2';
@@ -326,7 +354,7 @@ export function DepositForm({
   customerId?: number;
   onClose: () => void;
 }) {
-  const can = useCan();
+  const locked = useLock('deposits', record);
   const f = useErrors();
   const amounts = useAmountText();
   const customers = useCustomerOptions();
@@ -381,6 +409,10 @@ export function DepositForm({
         )
       }
       general={f.general}
+      locked={locked}
+      receipts={
+        <Receipts entity="deposit" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
+      }
     >
       <Field label="مشتری" required error={f.errors.customerId}>
         <OptionPicker
@@ -432,13 +464,6 @@ export function DepositForm({
       <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <Receipts
-        entity="deposit"
-        recordId={record?.id}
-        canEdit={can('deposits', 'edit')}
-        files={files}
-        onFiles={setFiles}
-      />
     </FormDialog>
   );
 }
@@ -454,7 +479,7 @@ export function HavalehForm({
   customerId?: number;
   onClose: () => void;
 }) {
-  const can = useCan();
+  const locked = useLock('havalehs', record);
   const { org } = useAuthedMe();
   const s = useSettings();
   const f = useErrors();
@@ -585,6 +610,10 @@ export function HavalehForm({
       saving={saver.saving}
       submitLabel={record ? 'ذخیره' : status === 'closed' ? 'ثبت و بستن حواله' : 'ثبت حوالهٔ باز'}
       general={f.general}
+      locked={locked}
+      receipts={
+        <Receipts entity="havaleh" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
+      }
     >
       <Field label="مشتری" required error={f.errors.customerId}>
         <OptionPicker
@@ -673,13 +702,6 @@ export function HavalehForm({
       <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <Receipts
-        entity="havaleh"
-        recordId={record?.id}
-        canEdit={can('havalehs', 'edit')}
-        files={files}
-        onFiles={setFiles}
-      />
     </FormDialog>
   );
 }
@@ -695,7 +717,7 @@ export function InvoiceForm({
   customerId?: number;
   onClose: () => void;
 }) {
-  const can = useCan();
+  const locked = useLock('invoices', record);
   const { org } = useAuthedMe();
   const f = useErrors();
   const amounts = useAmountText();
@@ -735,6 +757,10 @@ export function InvoiceForm({
       saving={saver.saving}
       submitLabel={record ? 'ذخیره' : 'ثبت فاکتور'}
       general={f.general}
+      locked={locked}
+      receipts={
+        <Receipts entity="invoice" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
+      }
     >
       {bound && (
         <Banner tone="pri">برای این فاکتور پرداخت ثبت شده است؛ مشتری، فروشنده و ارز آن ثابت می‌ماند.</Banner>
@@ -804,13 +830,6 @@ export function InvoiceForm({
       <Field label="شرح" optional error={f.errors.note} hint="کالا، شمارهٔ سفارش…">
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <Receipts
-        entity="invoice"
-        recordId={record?.id}
-        canEdit={can('invoices', 'edit')}
-        files={files}
-        onFiles={setFiles}
-      />
     </FormDialog>
   );
 }
@@ -829,7 +848,7 @@ export function PayoutForm({
   invoice?: Invoice | null;
   onClose: () => void;
 }) {
-  const can = useCan();
+  const locked = useLock('payouts', record);
   const { org } = useAuthedMe();
   const s = useSettings();
   const f = useErrors();
@@ -898,6 +917,10 @@ export function PayoutForm({
       saving={saver.saving}
       submitLabel={record ? 'ذخیره' : 'ثبت پرداخت'}
       general={f.general}
+      locked={locked}
+      receipts={
+        <Receipts entity="payout" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
+      }
     >
       <Field label="مشتری" required error={f.errors.customerId}>
         <OptionPicker
@@ -988,13 +1011,6 @@ export function PayoutForm({
       <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <Receipts
-        entity="payout"
-        recordId={record?.id}
-        canEdit={can('payouts', 'edit')}
-        files={files}
-        onFiles={setFiles}
-      />
     </FormDialog>
   );
 }

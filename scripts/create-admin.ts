@@ -1,6 +1,6 @@
 /**
- * Creates a user with the system «مدیر» role: the first account of a new installation, or a way back in
- * when every manager is locked out.
+ * Creates a user with the system «مدیر سیستم» role (the technical manager, hidden from other users): the
+ * first account of a new installation, or a way back in when every technical manager is locked out.
  *
  *   bun run admin:create <username> ["نام نمایشی"]
  *
@@ -23,7 +23,7 @@ if (!password) {
 
 try {
   const user = await createUser(openDb(), { name: name ?? username, username, password });
-  console.info(`Created manager «${user.name}» (${user.username}).`);
+  console.info(`Created technical manager «${user.name}» (${user.username}).`);
 } catch (err) {
   // Zod lists what is wrong with the username or the password; anything else says so itself.
   const issues = (err as { issues?: { message: string }[] }).issues;

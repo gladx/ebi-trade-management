@@ -5,8 +5,9 @@
  *   bun run seed --reset    DELETES the database file first
  *
  * Demo sign-ins (development only; change or disable them before real use):
- *   admin      / trade-demo-1234   «مدیر»: everything
- *   hesabdar   / trade-demo-1234   «حسابدار»: records and reports, no users or log
+ *   sysadmin   / trade-demo-1234   «مدیر سیستم»: everything, defines users and roles, hidden from the others
+ *   modir      / trade-demo-1234   «مدیر»: the whole business, sees the users
+ *   hesabdar   / trade-demo-1234   «حسابدار»: records and reports; changes a record up to 10 days after recording
  *   bazbin     / trade-demo-1234   «مشاهده‌گر»: read-only
  */
 import { existsSync, rmSync } from 'node:fs';
@@ -34,7 +35,13 @@ if ((db.select({ n: count() }).from(users).get()?.n ?? 0) > 0) {
 }
 
 const roleId = (name: string) => db.select().from(roles).where(eq(roles.name, name)).get()!.id;
-const admin = await createUser(db, { name: 'مدیر سیستم', username: 'admin', password: DEMO_PASSWORD });
+const admin = await createUser(db, { name: 'مدیر فنی', username: 'sysadmin', password: DEMO_PASSWORD });
+await createUser(db, {
+  name: 'صاحب کسب‌وکار',
+  username: 'modir',
+  password: DEMO_PASSWORD,
+  roleId: roleId('مدیر'),
+});
 await createUser(db, {
   name: 'مریم حسابدار',
   username: 'hesabdar',
@@ -76,4 +83,4 @@ db.update(payouts)
 console.info(
   `Seeded ${path}: ${SAMPLES.length} customers, statement period of «${STAR.customer.name}» ${STAR.from} → ${STAR.to}.`,
 );
-console.info('Sign in as admin, hesabdar or bazbin; the demo password is in scripts/seed.ts.');
+console.info('Sign in as sysadmin, modir, hesabdar or bazbin; the demo password is in scripts/seed.ts.');
