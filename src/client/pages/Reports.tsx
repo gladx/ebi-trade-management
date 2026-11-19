@@ -66,7 +66,6 @@ export function ReportsPage() {
                 ))}
               </ul>
             )}
-            <p className="text-c text-muted">مثبت = طلب مشتریان از ما؛ منفی = بدهی مشتریان.</p>
           </Panel>
 
           {rows.length === 0 ? (

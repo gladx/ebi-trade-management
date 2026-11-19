@@ -5,7 +5,7 @@ import { balanceRows } from '../../shared/balance';
 import { ACTION_LABELS } from '../../shared/copy';
 import { currencyLabel, sortCurrencies } from '../../shared/currencies';
 import { formatDateTime, formatNumber, todayISO } from '../../shared/format';
-import { Page, useNav } from '../app/Shell';
+import { Brand, Page, useNav } from '../app/Shell';
 import { DepositForm, HavalehForm, InvoiceForm, PayoutForm } from '../components/forms';
 import { BalanceChips, Money, Panel } from '../components/table';
 import { useAuthedMe, useCan } from '../lib/me';
@@ -44,7 +44,15 @@ export function DashboardPage() {
   const nothing = shown.length === 0 && !can('reports') && !can('activity');
 
   return (
-    <Page title={`سلام ${me.name}`} subtitle={`${me.org.orgName} · نقش: ${me.role.name}`}>
+    <Page
+      title={`${me.name} (${me.role.name})`}
+      top={
+        // Phones have no sidebar: the brand heads the home page.
+        <div className="border-b border-line pb-3 lg:hidden">
+          <Brand />
+        </div>
+      }
+    >
       {shown.length > 0 && (
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           {shown.map((a) => (
@@ -99,8 +107,9 @@ export function DashboardPage() {
               <ul className="flex flex-col">
                 {open.slice(0, 8).map((r) => (
                   <Row key={r.id} to={can('customers') ? `/customers/${r.id}` : undefined}>
-                    <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
-                    <BalanceChips balances={r.balances} className="justify-end" />
+                    {/* The name keeps its room; the chips wrap beside it on a narrow screen. */}
+                    <span className="max-w-[45%] flex-none truncate font-semibold">{r.name}</span>
+                    <BalanceChips balances={r.balances} className="min-w-0 flex-1 justify-end" />
                   </Row>
                 ))}
               </ul>

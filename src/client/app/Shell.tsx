@@ -186,7 +186,10 @@ export function Page({
   actions,
   children,
   narrow,
+  top,
 }: {
+  /** Above the title (the brand on the home page). */
+  top?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   /** Where the back arrow goes («مشتریان» from a customer's page). */
@@ -205,6 +208,7 @@ export function Page({
           narrow ? 'lg:max-w-[760px]' : 'lg:max-w-[1180px]',
         )}
       >
+        {top}
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {back && (
             <button
