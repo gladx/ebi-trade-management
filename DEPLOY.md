@@ -79,6 +79,8 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
 
 ## ۳. انتقال فایل اجرایی
 
+> فایل درست `dist/trade-linux-x64` است، نه `dist/trade`. فایل `dist/trade` (از `bun run build`) برای همان سیستمی است که رویش ساخته شده (مثلاً Mac) و روی سرور خطای `Exec format error` یا `status=203/EXEC` می‌دهد. پیش از فرستادن ببینید: `file dist/trade-linux-x64` باید بگوید `ELF 64-bit ... x86-64`.
+
 روی سیستم خودتان:
 
 ```bash
@@ -242,6 +244,76 @@ sudo certbot renew --dry-run
 
 ---
 
+## ۷-ب. Apache به‌جای nginx
+
+اگر روی سرور Apache دارید (یا ترجیحش می‌دهید)، این بخش جای بخش ۷ را می‌گیرد؛ nginx را نصب نکنید. برنامه و بقیهٔ مراحل یکی است.
+
+```bash
+sudo apt install -y apache2 certbot python3-certbot-apache
+```
+
+ماژول‌های پراکسی:
+
+```bash
+sudo a2enmod proxy proxy_http headers ssl rewrite
+```
+
+دیوار آتش (به‌جای `Nginx Full`):
+
+```bash
+sudo ufw allow 'Apache Full'
+```
+
+```bash
+sudo nano /etc/apache2/sites-available/trade.conf
+```
+
+```apache
+<VirtualHost *:80>
+    ServerName app.example.com
+
+    ProxyPreserveHost On
+    ProxyPass        / http://127.0.0.1:3100/
+    ProxyPassReverse / http://127.0.0.1:3100/
+
+    # آی‌پی واقعی کاربر و http/https برای برنامه (با TRUST_PROXY=1)
+    RequestHeader set X-Forwarded-Proto expr=%{REQUEST_SCHEME}
+    RequestHeader set X-Real-IP expr=%{REMOTE_ADDR}
+
+    # رسیدها تا ۱۰ مگابایت آپلود می‌شوند
+    LimitRequestBody 26214400
+    # ساخت PDF صورتحساب‌های بلند چند ثانیه طول می‌کشد
+    ProxyTimeout 120
+
+    ErrorLog ${APACHE_LOG_DIR}/trade-error.log
+    CustomLog ${APACHE_LOG_DIR}/trade-access.log combined
+</VirtualHost>
+```
+
+```bash
+sudo a2ensite trade && sudo a2dissite 000-default
+```
+
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+HTTPS، مثل nginx با certbot (رکورد DNS باید از قبل به سرور اشاره کند):
+
+```bash
+sudo certbot --apache -d app.example.com --redirect -m you@example.com --agree-tos -n
+```
+
+certbot یک فایل `trade-le-ssl.conf` برای پورت 443 می‌سازد که همین تنظیمات پراکسی را دارد. خطاهای Apache:
+
+```bash
+sudo tail -f /var/log/apache2/trade-error.log
+```
+
+> Basic Auth خود برنامه (بخش ۴) پشت Apache هم کار می‌کند؛ Apache سرآیند `Authorization` را دست‌نخورده به برنامه می‌دهد. آن را در Apache دوباره تنظیم نکنید، وگرنه نام و رمز دو بار پرسیده می‌شود.
+
+---
+
 ## ۸. بکاپ روزانه
 
 همه‌چیز در `/var/lib/trade/trade.db` است. دستور `.backup` در sqlite3 حتی وقتی برنامه روشن است یک کپی سالم می‌گیرد. این اسکریپت هر روز بکاپ می‌گیرد و بکاپ‌های قدیمی‌تر از ۳۰ روز را پاک می‌کند:
@@ -327,15 +399,16 @@ sudo journalctl -u trade --since "1 hour ago" --no-pager
 curl -i http://127.0.0.1:3100/api/health
 ```
 
-| نشانه                                                | علت معمول                                                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `502 Bad Gateway` از nginx                           | برنامه روشن نیست: `systemctl status trade` و `journalctl -u trade`                  |
-| برنامه بالا نمی‌آید و در لاگ از `BASIC_AUTH` می‌گوید | فقط یکی از `BASIC_AUTH_USER` و `BASIC_AUTH_PASSWORD` پر است                         |
-| «درخواست از مبدأ نامعتبر است»                        | `APP_ORIGIN` با نشانی‌ای که در مرورگر باز می‌کنید یکی نیست (http/https یا دامنه)    |
-| ورود انجام می‌شود ولی بلافاصله بیرون می‌اندازد       | `APP_ORIGIN` با `https` است ولی سایت روی http باز شده؛ HTTPS را راه بیندازید        |
-| همه با «تلاش‌های ورود زیاد بود» روبه‌رو می‌شوند      | `TRUST_PROXY=1` نیست و همه از دید برنامه یک آی‌پی دارند                             |
-| آپلود رسید خطای `413` می‌دهد                         | `client_max_body_size` در nginx کم است                                              |
-| `permission denied` روی پایگاه‌داده                  | مالک `/var/lib/trade` باید `trade` باشد: `sudo chown -R trade:trade /var/lib/trade` |
+| نشانه                                                | علت معمول                                                                                                                                                                         |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `502 Bad Gateway` از nginx                           | برنامه روشن نیست: `systemctl status trade` و `journalctl -u trade`                                                                                                                |
+| برنامه بالا نمی‌آید و در لاگ از `BASIC_AUTH` می‌گوید | فقط یکی از `BASIC_AUTH_USER` و `BASIC_AUTH_PASSWORD` پر است                                                                                                                       |
+| «درخواست از مبدأ نامعتبر است»                        | `APP_ORIGIN` با نشانی‌ای که در مرورگر باز می‌کنید یکی نیست (http/https یا دامنه)                                                                                                  |
+| ورود انجام می‌شود ولی بلافاصله بیرون می‌اندازد       | `APP_ORIGIN` با `https` است ولی سایت روی http باز شده؛ HTTPS را راه بیندازید                                                                                                      |
+| همه با «تلاش‌های ورود زیاد بود» روبه‌رو می‌شوند      | `TRUST_PROXY=1` نیست و همه از دید برنامه یک آی‌پی دارند                                                                                                                           |
+| آپلود رسید خطای `413` می‌دهد                         | `client_max_body_size` در nginx کم است                                                                                                                                            |
+| `status=203/EXEC` در systemd یا `Exec format error`  | فایل اجرایی برای این سرور ساخته نشده (مثلاً نسخهٔ Mac فرستاده شده). روی سرور `file /opt/trade/trade` باید `ELF ... x86-64` بگوید؛ وگرنه `dist/trade-linux-x64` را بفرستید (بخش ۳) |
+| `permission denied` روی پایگاه‌داده                  | مالک `/var/lib/trade` باید `trade` باشد: `sudo chown -R trade:trade /var/lib/trade`                                                                                               |
 
 ---
 
