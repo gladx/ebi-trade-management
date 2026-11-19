@@ -5,6 +5,7 @@ import type { ActivityAction, ActivityEntity, AttachmentEntity, FieldChange } fr
 import type { FixedSide, HavalehStatus } from '../../shared/balance';
 import type { UserSettings } from '../../shared/format';
 import type { Permissions } from '../../shared/permissions';
+import type { StatementSettings } from '../../shared/statement-settings';
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
@@ -60,6 +61,8 @@ export const settings = sqliteTable('settings', {
   id: integer().primaryKey(),
   orgName: text('org_name').notNull(),
   currencies: text({ mode: 'json' }).$type<string[]>().notNull(),
+  /** Look and table notes of issued statements; null = the defaults (normalizeStatementSettings). */
+  statement: text({ mode: 'json' }).$type<Partial<StatementSettings>>(),
 });
 
 /** Who did what and when. Append-only: triggers refuse updates and deletes. */
@@ -260,6 +263,8 @@ export const statements = sqliteTable(
     toDate: text('to_date').notNull(),
     declaredTotalMinor: integer('declared_total_minor'),
     note: text(),
+    /** Show «خلاصهٔ واریزی‌ها به تفکیک روز». */
+    dailySummary: integer('daily_summary', { mode: 'boolean' }).notNull().default(true),
     issuedBy: integer('issued_by').references(() => users.id),
     issuedAt: text('issued_at').notNull().default(now),
   },

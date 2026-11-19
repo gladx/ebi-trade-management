@@ -2,6 +2,15 @@ import { useState } from 'react';
 
 import { allCurrencies, BASE_CURRENCY, currencyInfo, currencyLabel } from '../../shared/currencies';
 import type { Calendar, DigitStyle, ThemePref } from '../../shared/format';
+import {
+  DEFAULT_STATEMENT_SETTINGS,
+  STATEMENT_NOTE_KEYS,
+  STATEMENT_NOTE_LABELS,
+  STATEMENT_NOTE_MAX,
+  STATEMENT_STYLE_LABELS,
+  STATEMENT_STYLES,
+  type StatementStyle,
+} from '../../shared/statement-settings';
 import { normalizeSearch } from '../../shared/text';
 import { Page } from '../app/Shell';
 import { CurrencyFlag } from '../components/pickers';
@@ -9,9 +18,15 @@ import { Panel } from '../components/table';
 import { errorMessage } from '../lib/api';
 import { apiFieldErrors } from '../lib/forms';
 import { useAuthedMe, useCan } from '../lib/me';
-import { useChangePassword, useUpdateOrg, useUpdateProfile, useUpdateSettings } from '../lib/queries';
+import {
+  useChangePassword,
+  useUpdateOrg,
+  useUpdateProfile,
+  useUpdateSettings,
+  useUpdateStatementSettings,
+} from '../lib/queries';
 import { Button } from '../ui/Button';
-import { Field, inputBoxClass, Segmented, TextInput } from '../ui/form';
+import { Field, inputBoxClass, Segmented, Textarea, TextInput } from '../ui/form';
 import { Icon } from '../ui/Icon';
 import { Popover } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
@@ -308,6 +323,78 @@ function Organisation() {
   );
 }
 
+/**
+ * «صورتحساب»: the look of issued statements («مدیر سیستم» only) and the note under each of their tables
+ * (anyone who may edit the organisation's settings). An empty note is left out of the statement.
+ */
+function StatementSettingsPanel() {
+  const me = useAuthedMe();
+  const can = useCan();
+  const save = useUpdateStatementSettings();
+  const current = me.org.statement;
+  const [style, setStyle] = useState<StatementStyle>(current.style);
+  const [notes, setNotes] = useState(current.notes);
+  const editable = can('settings', 'edit');
+  const styleEditable = editable && me.role.system;
+  const dirty = style !== current.style || STATEMENT_NOTE_KEYS.some((k) => notes[k] !== current.notes[k]);
+
+  return (
+    <Panel title="صورتحساب">
+      <Field label="سبک PDF">
+        <Segmented<StatementStyle>
+          aria-label="سبک صورتحساب"
+          value={style}
+          onValueChange={(v) => styleEditable && setStyle(v)}
+          options={STATEMENT_STYLES.map((v) => ({ value: v, label: STATEMENT_STYLE_LABELS[v] }))}
+          className={styleEditable ? undefined : 'pointer-events-none opacity-60'}
+        />
+      </Field>
+      <div className="flex flex-col gap-3">
+        <span className="text-[13px] font-semibold">توضیح زیر جدول‌ها</span>
+        {STATEMENT_NOTE_KEYS.map((k) => (
+          <Field key={k} label={STATEMENT_NOTE_LABELS[k]} optional>
+            <Textarea
+              value={notes[k]}
+              disabled={!editable}
+              maxLength={STATEMENT_NOTE_MAX}
+              rows={2}
+              onChange={(e) => setNotes((n) => ({ ...n, [k]: e.target.value }))}
+            />
+          </Field>
+        ))}
+      </div>
+      {editable && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            disabled={!dirty}
+            loading={save.isPending}
+            onClick={() =>
+              save.mutate(
+                { ...(style === current.style ? {} : { style }), notes },
+                {
+                  onSuccess: () => toast({ message: 'تنظیمات صورتحساب ذخیره شد' }),
+                  onError: (err) => toastError(errorMessage(err)),
+                },
+              )
+            }
+          >
+            ذخیرهٔ تنظیمات صورتحساب
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setNotes(DEFAULT_STATEMENT_SETTINGS.notes);
+              if (styleEditable) setStyle(DEFAULT_STATEMENT_SETTINGS.style);
+            }}
+          >
+            بازگشت به پیش‌فرض
+          </Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export function SettingsPage() {
   const can = useCan();
   return (
@@ -316,6 +403,7 @@ export function SettingsPage() {
       <Display />
       <Password />
       {can('settings') && <Organisation />}
+      {can('settings') && <StatementSettingsPanel />}
     </Page>
   );
 }

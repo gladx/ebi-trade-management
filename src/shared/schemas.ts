@@ -4,6 +4,12 @@ import { ATTACHMENT_ENTITIES } from './api-types';
 import { BASE_CURRENCY, isForeignCurrency, isKnownCurrency } from './currencies';
 import { isValidISODate, MAX_AMOUNT_MINOR } from './format';
 import { MAX_EDIT_WINDOW_DAYS } from './permissions';
+import {
+  STATEMENT_NOTE_KEYS,
+  STATEMENT_NOTE_MAX,
+  STATEMENT_STYLES,
+  type StatementNoteKey,
+} from './statement-settings';
 import { toLatinDigits } from './text';
 
 const REQUIRED = 'این فیلد الزامی است.';
@@ -244,6 +250,10 @@ export const statementQuery = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   declared: z.coerce.number().int().min(0).max(MAX_AMOUNT_MINOR).optional(),
+  daily: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v !== '0'),
 });
 
 export const statementInput = z
@@ -252,8 +262,23 @@ export const statementInput = z
     to: isoDate,
     declaredTotalMinor: amountOrZero.nullish().transform((v) => v ?? null),
     note: optionalText(500),
+    dailySummary: z.boolean().default(true),
   })
   .refine((s) => !s.from || s.from <= s.to, { path: ['to'], message: 'پایان دوره پیش از شروع آن است.' });
 export type StatementInput = z.input<typeof statementInput>;
+
+export const statementSettingsPatch = z.object({
+  style: z.enum(STATEMENT_STYLES).optional(),
+  notes: z
+    .object(
+      Object.fromEntries(STATEMENT_NOTE_KEYS.map((k) => [k, text(STATEMENT_NOTE_MAX).optional()])) as Record<
+        StatementNoteKey,
+        z.ZodOptional<z.ZodString>
+      >,
+    )
+    .partial()
+    .optional(),
+});
+export type StatementSettingsPatch = z.input<typeof statementSettingsPatch>;
 
 export const attachmentEntity = z.enum(ATTACHMENT_ENTITIES);

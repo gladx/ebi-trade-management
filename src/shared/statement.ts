@@ -62,6 +62,8 @@ export type StatementResult = {
   closing: Balances;
   /** Toman deposits of the period, oldest first, with their running total. */
   deposits: (StatementDeposit & { runningMinor: number })[];
+  /** The same deposits per day: how many, and their sum (rials). */
+  daily: { date: string; count: number; minor: number }[];
   /** Cash received in a foreign currency in the period. */
   cashReceipts: StatementDeposit[];
   /** Havalehs closed in the period, oldest first. */
@@ -127,6 +129,7 @@ export function buildStatement(input: StatementInput): StatementResult {
     opening,
     closing,
     deposits: withRunning,
+    daily: perDay(tomanDeposits),
     cashReceipts,
     havalehs,
     payouts,
@@ -144,6 +147,17 @@ export function buildStatement(input: StatementInput): StatementResult {
     declaredTotalMinor: declared,
     differenceMinor: declared === null ? null : depositTotalMinor - declared,
   };
+}
+
+function perDay(list: readonly StatementDeposit[]) {
+  const days = new Map<string, { date: string; count: number; minor: number }>();
+  for (const d of list) {
+    const day = days.get(d.occurredOn) ?? { date: d.occurredOn, count: 0, minor: 0 };
+    day.count += 1;
+    day.minor += d.amountMinor;
+    days.set(d.occurredOn, day);
+  }
+  return [...days.values()];
 }
 
 const ORDINALS = ['اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم', 'هفتم', 'هشتم', 'نهم', 'دهم'];

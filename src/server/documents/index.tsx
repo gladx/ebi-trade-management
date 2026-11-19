@@ -4,7 +4,6 @@ import { PageNumber, TotalPages } from 'takumi-pdf/primitives';
 
 import { DocumentFooter, StatementDocument } from '../../client/components/StatementDocument';
 import type { StatementData } from '../../shared/api-types';
-import { STATEMENT_NOTE } from '../../shared/copy';
 import { DEFAULT_SETTINGS, type UserSettings } from '../../shared/format';
 import type { DocumentRenderer } from './render';
 
@@ -13,7 +12,7 @@ export { createDocumentRenderer, type DocumentRenderer, type PdfOptions } from '
 const html = (node: ReactNode) => renderToStaticMarkup(node);
 
 /** Every page's footer band, and the last page's, which adds the closing note above it. */
-function footers(s: UserSettings) {
+function footers(s: UserSettings, note: string, formal: boolean) {
   const format = s.digits === 'persian' ? 'persian' : 'decimal';
   const page = (
     <span>
@@ -23,7 +22,7 @@ function footers(s: UserSettings) {
   const band = (withNote: boolean) =>
     html(
       <div dir="rtl" className="light bg-white px-11 pt-3 pb-7 font-sans text-[#1c2433]">
-        <DocumentFooter note={withNote ? STATEMENT_NOTE : undefined} page={page} />
+        <DocumentFooter note={withNote ? note.trim() || undefined : undefined} page={page} formal={formal} />
       </div>,
     );
   return { footer: band(false), lastFooter: band(true) };
@@ -34,7 +33,7 @@ export function statementPdf(renderer: DocumentRenderer, data: StatementData, se
   const s = { ...DEFAULT_SETTINGS, ...settings };
   return renderer.pdf(html(<StatementDocument data={data} settings={s} />), {
     margin: { top: 40, bottom: 'auto' },
-    ...footers(s),
+    ...footers(s, data.statementSettings.notes.footer, data.statementSettings.style === 'formal'),
     title: `صورتحساب ${data.customer.name}`,
   });
 }

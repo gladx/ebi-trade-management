@@ -41,6 +41,7 @@ import type {
   PayoutInput,
   RoleInput,
   StatementInput,
+  StatementSettingsPatch,
   SupplierInput,
   SupplierPatch,
   UserInput,
@@ -164,6 +165,19 @@ export function useUpdateOrg() {
 }
 
 /* ---------------------------------------------------------------- users, roles, activity */
+
+/** Statement look (only «مدیر سیستم») and the notes under its tables. */
+export function useUpdateStatementSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: StatementSettingsPatch) =>
+      api<{ org: OrgSettings }>('/api/settings/statement', { method: 'PATCH', body: patch }),
+    onSuccess: (res) => {
+      const prev = qc.getQueryData<Me | null>(qk.me);
+      if (prev) qc.setQueryData(qk.me, { ...prev, org: res.org });
+    },
+  });
+}
 
 export function useUsers(enabled = true) {
   return useQuery({
@@ -396,7 +410,7 @@ export function useDeleteAttachment() {
 
 export function useStatementPreview(
   customerId: number,
-  params: { from?: string; to?: string; declared?: number },
+  params: { from?: string; to?: string; declared?: number; daily?: '0' },
   enabled = true,
 ) {
   return useQuery({

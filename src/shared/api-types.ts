@@ -2,6 +2,7 @@ import type { Balances, FixedSide, HavalehStatus } from './balance';
 import type { UserSettings } from './format';
 import type { Permissions } from './permissions';
 import type { StatementResult } from './statement';
+import type { StatementSettings } from './statement-settings';
 
 export type ApiErrorBody = { error: { code: string; message: string; fields?: Record<string, string> } };
 
@@ -9,6 +10,8 @@ export type ApiErrorBody = { error: { code: string; message: string; fields?: Re
 
 export type OrgSettings = {
   orgName: string;
+  /** Look and table notes of issued statements. */
+  statement: StatementSettings;
   /** Havaleh currencies offered in forms, in order (the toman is always there). */
   currencies: string[];
 };
@@ -210,6 +213,9 @@ export type Attachment = {
 
 export type StatementData = StatementResult & {
   orgName: string;
+  statementSettings: StatementSettings;
+  /** Show «خلاصهٔ واریزی‌ها به تفکیک روز». */
+  dailySummary: boolean;
   customer: { id: number; code: string; name: string };
   issuedOn: string;
   note: string | null;
@@ -223,6 +229,7 @@ export type IssuedStatement = {
   to: string;
   declaredTotalMinor: number | null;
   note: string | null;
+  dailySummary: boolean;
   issuedByName: string | null;
   issuedAt: string;
 };

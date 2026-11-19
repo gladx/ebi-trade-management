@@ -5,6 +5,7 @@ import { type Balances, mergeBalances } from '../shared/balance';
 import { BASE_CURRENCY } from '../shared/currencies';
 import { DEFAULT_SETTINGS } from '../shared/format';
 import { SYSTEM_ROLE_NAME } from '../shared/permissions';
+import { normalizeStatementSettings } from '../shared/statement-settings';
 import type { SessionUser } from './auth';
 import type { Conn } from './db';
 import { customers, deposits, havalehs, payouts, settings, suppliers, users } from './db/schema';
@@ -15,7 +16,11 @@ export const nowIso = () => new Date().toISOString();
 export function orgSettings(db: Conn): OrgSettings {
   const row = db.select().from(settings).where(eq(settings.id, 1)).get();
   if (!row) throw new Error('settings row is missing');
-  return { orgName: row.orgName, currencies: row.currencies };
+  return {
+    orgName: row.orgName,
+    currencies: row.currencies,
+    statement: normalizeStatementSettings(row.statement),
+  };
 }
 
 export function meOf(db: Conn, user: SessionUser): Me {

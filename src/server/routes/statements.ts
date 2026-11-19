@@ -12,10 +12,17 @@ import { statementPdf } from '../documents';
 import { notFound, paramId, parseBody, parseQuery, type Router } from '../http';
 import { customerBalances, getCustomer, orgSettings, recorderName } from '../repo';
 
-type Period = { from: string | null; to: string; declaredTotalMinor: number | null; note: string | null };
+type Period = {
+  from: string | null;
+  to: string;
+  declaredTotalMinor: number | null;
+  note: string | null;
+  dailySummary: boolean;
+};
 
 /** A customer's statement for a period, from their live records. */
 export function loadStatement(db: Conn, customerId: number, period: Period, issuedOn: string): StatementData {
+  const org = orgSettings(db);
   const customer = getCustomer(db, customerId);
   const result = buildStatement({
     from: period.from,
@@ -62,7 +69,9 @@ export function loadStatement(db: Conn, customerId: number, period: Period, issu
   });
   return {
     ...result,
-    orgName: orgSettings(db).orgName,
+    orgName: org.orgName,
+    statementSettings: org.statement,
+    dailySummary: period.dailySummary,
     customer: { id: customer.id, code: customer.code, name: customer.name },
     issuedOn,
     note: period.note,
@@ -76,6 +85,7 @@ const issuedCols = {
   to: statements.toDate,
   declaredTotalMinor: statements.declaredTotalMinor,
   note: statements.note,
+  dailySummary: statements.dailySummary,
   issuedByName: recorderName,
   issuedAt: statements.issuedAt,
 };
@@ -103,7 +113,13 @@ export function registerStatementRoutes(r: Router) {
       statement: loadStatement(
         ctx.db,
         paramId(ctx),
-        { from: q.from ?? null, to: q.to ?? today, declaredTotalMinor: q.declared ?? null, note: null },
+        {
+          from: q.from ?? null,
+          to: q.to ?? today,
+          declaredTotalMinor: q.declared ?? null,
+          note: null,
+          dailySummary: q.daily,
+        },
         today,
       ),
     };
@@ -135,6 +151,7 @@ export function registerStatementRoutes(r: Router) {
           toDate: input.to,
           declaredTotalMinor: input.declaredTotalMinor,
           note: input.note,
+          dailySummary: input.dailySummary,
           issuedBy: ctx.user.id,
         })
         .returning({ id: statements.id })
@@ -156,7 +173,13 @@ export function registerStatementRoutes(r: Router) {
     const data = loadStatement(
       ctx.db,
       issued.customerId,
-      { from: issued.from, to: issued.to, declaredTotalMinor: issued.declaredTotalMinor, note: issued.note },
+      {
+        from: issued.from,
+        to: issued.to,
+        declaredTotalMinor: issued.declaredTotalMinor,
+        note: issued.note,
+        dailySummary: issued.dailySummary,
+      },
       issued.issuedAt.slice(0, 10),
     );
     const pdf = await statementPdf(ctx.deps.renderer, data, ctx.user.settings);

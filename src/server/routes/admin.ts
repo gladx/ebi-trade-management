@@ -4,10 +4,16 @@ import type { ActivityItem } from '../../shared/api-types';
 import { currencyLabel } from '../../shared/currencies';
 import { addDaysISO } from '../../shared/format';
 import { SYSTEM_ROLE_NAME } from '../../shared/permissions';
-import { activityQuery, orgSettingsPatch } from '../../shared/schemas';
+import { activityQuery, orgSettingsPatch, statementSettingsPatch } from '../../shared/schemas';
+import {
+  STATEMENT_NOTE_KEYS,
+  STATEMENT_NOTE_LABELS,
+  STATEMENT_STYLE_LABELS,
+  type StatementSettings,
+} from '../../shared/statement-settings';
 import { logActivity } from '../activity';
 import { activityLog, roles, settings, users } from '../db/schema';
-import { parseBody, parseQuery, type Router } from '../http';
+import { parseBody, parseQuery, requireSystem, type Router } from '../http';
 import { orgSettings } from '../repo';
 
 /** The log is kept in UTC; a Tehran day (UTC+3:30, no daylight saving) starts 3.5 hours earlier. */
@@ -109,6 +115,49 @@ export function registerAdminRoutes(r: Router) {
           action: 'update',
           entity: 'settings',
           summary: 'تنظیمات سازمان تغییر کرد.',
+          changes,
+        });
+      }
+    });
+    return { org: orgSettings(ctx.db) };
+  });
+
+  /**
+   * How statements look and what they say under each table. The notes need «تنظیمات سازمان: ثبت و ویرایش»;
+   * the style is «مدیر سیستم»'s alone.
+   */
+  r.guarded('PATCH', '/api/settings/statement', 'settings', 'edit', async (ctx) => {
+    const patch = await parseBody(ctx, statementSettingsPatch);
+    const before = orgSettings(ctx.db).statement;
+    if (patch.style !== undefined && patch.style !== before.style) requireSystem(ctx);
+    const after: StatementSettings = {
+      style: patch.style ?? before.style,
+      notes: { ...before.notes, ...patch.notes },
+    };
+    ctx.db.transaction((tx) => {
+      tx.update(settings).set({ statement: after }).where(eq(settings.id, 1)).run();
+      const shown = (text: string) => text.trim() || '—';
+      const changes = [
+        ...(before.style === after.style
+          ? []
+          : [
+              {
+                label: 'سبک صورتحساب',
+                from: STATEMENT_STYLE_LABELS[before.style],
+                to: STATEMENT_STYLE_LABELS[after.style],
+              },
+            ]),
+        ...STATEMENT_NOTE_KEYS.filter((k) => before.notes[k] !== after.notes[k]).map((k) => ({
+          label: `توضیح ${STATEMENT_NOTE_LABELS[k]}`,
+          from: shown(before.notes[k]),
+          to: shown(after.notes[k]),
+        })),
+      ];
+      if (changes.length) {
+        logActivity(tx, ctx, {
+          action: 'update',
+          entity: 'settings',
+          summary: 'تنظیمات صورتحساب تغییر کرد.',
           changes,
         });
       }

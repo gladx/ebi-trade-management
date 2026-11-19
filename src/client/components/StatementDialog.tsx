@@ -9,7 +9,7 @@ import { useIssuedStatements, useIssueStatement, useStatementPreview } from '../
 import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { Banner, Skeleton } from '../ui/display';
-import { Field, Textarea } from '../ui/form';
+import { Field, Switch, Textarea } from '../ui/form';
 import { Dialog } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
 import { AmountInput, DatePicker, useAmountText } from './pickers';
@@ -29,13 +29,14 @@ export function StatementDialog({ customer, onClose }: { customer: Customer; onC
   const [to, setTo] = useState(todayISO());
   const [declared, setDeclared] = useState('');
   const [note, setNote] = useState('');
+  const [daily, setDaily] = useState(true);
   const [busy, setBusy] = useState<number | 'new' | null>(null);
   const declaredMinor = amounts.toMinor(declared, BASE_CURRENCY);
   const badPeriod = !!from && from > to;
 
   const preview = useStatementPreview(
     customer.id,
-    { from, to, declared: declaredMinor ?? undefined },
+    { from, to, declared: declaredMinor ?? undefined, ...(daily ? {} : { daily: '0' as const }) },
     !badPeriod,
   );
   const issued = useIssuedStatements(customer.id);
@@ -61,6 +62,7 @@ export function StatementDialog({ customer, onClose }: { customer: Customer; onC
         to,
         declaredTotalMinor: declaredMinor,
         note,
+        dailySummary: daily,
       });
       toast({ message: 'صورتحساب صادر شد' });
       await pdf(statement, 'new');
@@ -102,6 +104,12 @@ export function StatementDialog({ customer, onClose }: { customer: Customer; onC
       >
         <AmountInput value={declared} onChange={setDeclared} currency={BASE_CURRENCY} suffix="تومان" />
       </Field>
+      <Switch
+        spread
+        checked={daily}
+        onCheckedChange={setDaily}
+        label={<b className="text-[13px]">خلاصهٔ واریزی‌ها به تفکیک روز</b>}
+      />
       <Field label="توضیح روی صورتحساب" optional>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>

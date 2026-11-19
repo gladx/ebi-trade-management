@@ -137,6 +137,12 @@ SQLite, type sniffed from the bytes, following the permissions of the record's s
   per currency, and — when a declared total is given — the difference to reconcile («مغایرت»).
 - `tests/unit/statement.test.ts` and `tests/api/statements.test.ts` feed it the two sample statements
   (`scripts/sample-data.ts`) and expect the totals printed on them. Keep those green: they are the spec.
+- «خلاصهٔ واریزی‌ها به تفکیک روز» (`daily` in the result) is on by default; the statement dialog can switch it
+  off per statement (`statements.daily_summary`, preview `?daily=0`).
+- **Statement settings** (`src/shared/statement-settings.ts`, `settings.statement`, Settings → «صورتحساب»):
+  the style (`formal` «اداری», the default, or `colorful`) is «مدیر سیستم»'s alone; the note under each table
+  and the closing note need «تنظیمات سازمان: ثبت و ویرایش» (`PATCH /api/settings/statement`). An empty note
+  is left out. The document's colours live in `LOOKS` in `StatementDocument.tsx`, one entry per style.
 - Issuing (`POST /api/customers/:id/statements`) stores the period, declared total and note and logs it; the
   PDF (`GET /api/statements/:id/pdf`) is drawn on demand from the current records.
 - PDF: React renders `src/client/components/StatementDocument.tsx` to HTML on the server and Takumi

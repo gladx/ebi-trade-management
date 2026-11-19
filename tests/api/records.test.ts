@@ -413,7 +413,7 @@ describe('the activity log', () => {
   test('organisation settings are edited by those allowed, and logged', async () => {
     const boss = await admin(t);
     const res = await boss.patch('/api/settings', { orgName: 'بازرگانی نمونه', currencies: ['CNY', 'AED'] });
-    expect(res.data.org).toEqual({ orgName: 'بازرگانی نمونه', currencies: ['CNY', 'AED'] });
+    expect(res.data.org).toMatchObject({ orgName: 'بازرگانی نمونه', currencies: ['CNY', 'AED'] });
     expect((await boss.get('/api/me')).data.user.org.orgName).toBe('بازرگانی نمونه');
     expect((await boss.patch('/api/settings', { currencies: ['IRR'] })).status).toBe(400);
     expect((await boss.patch('/api/settings', { currencies: [] })).status).toBe(400);
