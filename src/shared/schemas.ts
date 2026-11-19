@@ -300,11 +300,28 @@ export const commentInput = z.object({
   body: requiredText(COMMENT_MAX),
   kind: z.enum(COMMENT_KINDS).default('note'),
 });
-export const commentPatch = z.object({ status: z.enum(TASK_STATUSES) });
+/** One change at a time: a task's status, the text (its author only), or pinning. */
+export const commentPatch = z
+  .object({
+    status: z.enum(TASK_STATUSES),
+    body: requiredText(COMMENT_MAX),
+    pinned: z.boolean(),
+  })
+  .partial();
 export const notesQuery = z.object({
   kind: z.enum(COMMENT_KINDS).optional(),
   /** Only tasks not done yet. */
   open: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
+  /** Only the pinned ones. */
+  pinned: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
+  /** Pinned ones first (the dashboard's short list; not for paging). */
+  pinnedFirst: z
     .enum(['1', '0'])
     .optional()
     .transform((v) => v === '1'),

@@ -563,3 +563,27 @@ describe('note kinds, tasks and the dashboard feed', () => {
     );
   });
 });
+
+describe('pinning and editing notes', () => {
+  const t = startTestServer();
+
+  test('anyone pins; only the author edits; pinned ones lead the dashboard list', async () => {
+    const boss = await admin(t);
+    const other = await member(t, { deposits: 'view' });
+    const first = (await boss.post('/api/comments/general/0', { body: 'اول' })).data.comment;
+    const second = (await boss.post('/api/comments/general/0', { body: 'دوم' })).data.comment;
+    expect(first).toMatchObject({ pinned: false, edited: false });
+
+    expect((await other.patch(`/api/comments/${first.id}`, { pinned: true })).data.comment.pinned).toBe(true);
+    const lead = (await boss.get('/api/notes?pinnedFirst=1&limit=5')).data.items.map((n: any) => n.id);
+    expect(lead[0]).toBe(first.id);
+    expect((await boss.get('/api/notes')).data.items[0].id).toBe(second.id);
+    expect((await boss.get('/api/notes?pinned=1')).data.items.map((n: any) => n.id)).toEqual([first.id]);
+
+    const refused = await other.patch(`/api/comments/${first.id}`, { body: 'دستکاری' });
+    expect(refused.status).toBe(403);
+    const edited = await boss.patch(`/api/comments/${first.id}`, { body: 'اولِ اصلاح‌شده' });
+    expect(edited.data.comment).toMatchObject({ body: 'اولِ اصلاح‌شده', edited: true, pinned: true });
+    expect((await boss.patch(`/api/comments/${first.id}`, { body: '  ' })).status).toBe(400);
+  });
+});

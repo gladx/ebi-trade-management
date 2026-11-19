@@ -214,6 +214,8 @@ export type Comment = {
   entityId: number;
   kind: CommentKind;
   status: TaskStatus | null;
+  pinned: boolean;
+  edited: boolean;
   userId: number;
   /** «مدیر سیستم» for a technical manager, to those who do not hold that role. */
   userName: string;

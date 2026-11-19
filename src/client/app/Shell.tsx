@@ -25,6 +25,7 @@ export const NAV: NavItem[] = [
   { to: '/payouts', icon: 'up', label: 'پرداخت‌های ارزی', short: 'پرداخت', section: 'payouts' },
   { to: '/invoices', icon: 'file', label: 'فاکتورها', short: 'فاکتور', section: 'invoices' },
   { to: '/suppliers', icon: 'bank', label: 'فروشندگان', short: 'فروشنده', section: 'suppliers' },
+  { to: '/notes', icon: 'chat', label: 'یادداشت‌ها', short: 'یادداشت' },
   { to: '/reports', icon: 'chart', label: 'گزارش مانده‌ها', short: 'گزارش', section: 'reports' },
   { to: '/users', icon: 'lock', label: 'کاربران و نقش‌ها', short: 'کاربران', section: 'users' },
   { to: '/activity', icon: 'clock', label: 'لاگ فعالیت', short: 'لاگ', section: 'activity' },

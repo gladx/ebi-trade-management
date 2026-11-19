@@ -10,8 +10,8 @@ describe('the menu follows the role', () => {
     expect(visibleNav(FULL_ACCESS)).toEqual(NAV);
   });
 
-  test('a role without any access keeps the dashboard and its own settings', () => {
-    expect(paths(visibleNav(NO_ACCESS))).toEqual(['/', '/settings']);
+  test('a role without any access keeps the dashboard, the notes and its own settings', () => {
+    expect(paths(visibleNav(NO_ACCESS))).toEqual(['/', '/notes', '/settings']);
   });
 
   test('the owner sees everything; the accountant and the viewer see the money pages and reports', () => {
@@ -26,6 +26,7 @@ describe('the menu follows the role', () => {
         '/payouts',
         '/invoices',
         '/suppliers',
+        '/notes',
         '/reports',
         '/settings',
       ]);
@@ -33,6 +34,11 @@ describe('the menu follows the role', () => {
   });
 
   test('one section opens one page', () => {
-    expect(paths(visibleNav({ ...NO_ACCESS, activity: 'view' }))).toEqual(['/', '/activity', '/settings']);
+    expect(paths(visibleNav({ ...NO_ACCESS, activity: 'view' }))).toEqual([
+      '/',
+      '/notes',
+      '/activity',
+      '/settings',
+    ]);
   });
 });

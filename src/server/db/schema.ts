@@ -286,6 +286,10 @@ export const comments = sqliteTable(
     /** A task's status; null for the other kinds. */
     status: text().$type<TaskStatus>(),
     body: text().notNull(),
+    /** Pinned to the top of the notes, for everyone. */
+    pinnedAt: text('pinned_at'),
+    /** Its text was changed by its author. */
+    editedAt: text('edited_at'),
     createdAt: text('created_at').notNull().default(now),
     deletedAt: text('deleted_at'),
   },

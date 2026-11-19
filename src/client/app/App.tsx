@@ -13,6 +13,7 @@ import { ActivityPage } from '../pages/Activity';
 import { CustomerPage, CustomersPage } from '../pages/Customers';
 import { DashboardPage } from '../pages/Dashboard';
 import { LoginPage } from '../pages/Login';
+import { NotesPage } from '../pages/Notes';
 import { DepositsPage, HavalehsPage, InvoicesPage, PayoutsPage, SuppliersPage } from '../pages/Records';
 import { ReportsPage } from '../pages/Reports';
 import { SettingsPage } from '../pages/Settings';
@@ -106,6 +107,7 @@ export function App() {
                     <Route path="reports" element={guarded('reports', <ReportsPage />)} />
                     <Route path="users" element={guarded('users', <UsersPage />)} />
                     <Route path="activity" element={guarded('activity', <ActivityPage />)} />
+                    <Route path="notes" element={<NotesPage />} />
                     <Route path="settings" element={<SettingsPage />} />
                   </Route>
                   <Route path="*" element={<Navigate to="/" replace />} />

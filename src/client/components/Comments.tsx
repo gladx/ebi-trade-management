@@ -13,14 +13,14 @@ import {
 import { formatDateTime } from '../../shared/format';
 import { COMMENT_MAX } from '../../shared/schemas';
 import { errorMessage } from '../lib/api';
-import { useAddComment, useComments, useDeleteComment, useSetTaskStatus } from '../lib/queries';
+import { useAddComment, useComments, useDeleteComment, useUpdateComment } from '../lib/queries';
 import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Avatar } from '../ui/display';
 import { Textarea } from '../ui/form';
 import { Icon, type IconName } from '../ui/Icon';
-import { Menu } from '../ui/overlay';
+import { ConfirmDialog, Menu, type MenuItem } from '../ui/overlay';
 import { toastError } from '../ui/toast';
 
 /** Each kind's icon and colour, the same everywhere a comment shows. */
@@ -36,24 +36,23 @@ export const STATUS_LOOK: Record<TaskStatus, { icon: IconName; tone: string }> =
   done: { icon: 'checkCircle', tone: 'border-pos-line bg-pos-bg text-pos' },
 };
 
+/** A comment's kind as its icon alone; the word is in its tooltip and read out. */
 export function KindChip({ kind }: { kind: CommentKind }) {
   const look = KIND_LOOK[kind];
   return (
     <span
-      className={cn(
-        'inline-flex h-6 flex-none items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold',
-        look.tone,
-      )}
+      title={COMMENT_KIND_LABELS[kind]}
+      className={cn('grid size-6 flex-none place-items-center rounded-full', look.tone)}
     >
       <Icon name={look.icon} className="size-3.5" />
-      {COMMENT_KIND_LABELS[kind]}
+      <span className="sr-only">{COMMENT_KIND_LABELS[kind]}</span>
     </span>
   );
 }
 
 /** A task's status as a chip that opens the three statuses; anyone who sees the task may change it. */
 export function TaskStatusControl({ comment }: { comment: Pick<Comment, 'id' | 'status'> }) {
-  const set = useSetTaskStatus();
+  const set = useUpdateComment();
   const status = comment.status ?? 'todo';
   const look = STATUS_LOOK[status];
   return (
@@ -164,67 +163,140 @@ export function CommentComposer({
   );
 }
 
-/** One comment: author, time, kind (and a task's status), text, and deleting one's own after asking. */
+/**
+ * One comment: author, time, kind icon (and a task's status), its text, and a «⋯» menu: pin for everyone who
+ * sees it; edit and delete (after asking) for its author.
+ */
 export function CommentItem({ c, extra }: { c: Comment; extra?: React.ReactNode }) {
   const s = useSettings();
+  const update = useUpdateComment();
   const remove = useDeleteComment();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(c.body);
   const [confirming, setConfirming] = useState(false);
+  const fail = (err: unknown) => toastError(errorMessage(err));
+
+  const items: MenuItem[] = [
+    {
+      label: c.pinned ? 'برداشتن سنجاق' : 'سنجاق کردن',
+      icon: 'pin',
+      onSelect: () => update.mutate({ id: c.id, pinned: !c.pinned }, { onError: fail }),
+    },
+    ...(c.mine
+      ? [
+          {
+            label: 'ویرایش',
+            icon: 'edit' as const,
+            onSelect: () => {
+              setDraft(c.body);
+              setEditing(true);
+            },
+          },
+          { label: 'حذف', icon: 'trash' as const, danger: true, onSelect: () => setConfirming(true) },
+        ]
+      : []),
+  ];
+
   return (
     <li className="flex gap-2.5">
       <Avatar name={c.userName} id={c.userId} src={photoUrl('user', c.userId, c.userPhoto)} size="sm" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-[12px] bg-surface-2 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-c">
-          <b className="truncate">{c.userName}</b>
-          <span className="text-muted">{formatDateTime(c.createdAt, s)}</span>
-          <span className="ms-auto flex items-center gap-1">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-1 rounded-[12px] px-3 py-2',
+          c.pinned ? 'bg-warn-bg/60 ring-1 ring-warn-line' : 'bg-surface-2',
+        )}
+      >
+        {/* Who and when on the start side, stacked so a task's status never squeezes the name. */}
+        <div className="flex items-start gap-2 text-c">
+          <span className="flex min-w-0 flex-1 flex-col leading-[1.5]">
+            <b className="truncate">{c.userName}</b>
+            <span className="text-[11px] text-muted">
+              {formatDateTime(c.createdAt, s)}
+              {c.edited && ' · ویرایش‌شده'}
+            </span>
+          </span>
+          <span className="flex flex-none items-center gap-1">
             <KindChip kind={c.kind} />
+            {c.pinned && <Icon name="pin" size="s" className="text-warn" />}
             {c.kind === 'task' && <TaskStatusControl comment={c} />}
-            {c.mine &&
-              (confirming ? (
-                // Asked first: «حذف شود؟» with yes and no, in place of the bin.
-                <span className="flex items-center gap-1">
-                  <span className="text-neg">حذف شود؟</span>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    className="h-7 px-2.5"
-                    loading={remove.isPending}
-                    onClick={() =>
-                      remove.mutate(c.id, {
-                        onSuccess: () => setConfirming(false),
-                        onError: (err) => toastError(errorMessage(err)),
-                      })
-                    }
-                  >
-                    بله
-                  </Button>
-                  <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setConfirming(false)}>
-                    خیر
-                  </Button>
-                </span>
-              ) : (
+            <Menu
+              items={items}
+              trigger={
                 <button
                   type="button"
-                  aria-label="حذف یادداشت"
-                  onClick={() => setConfirming(true)}
-                  className="grid size-7 place-items-center rounded-[8px] text-muted hover:text-neg"
+                  aria-label="گزینه‌های یادداشت"
+                  className="-me-1.5 grid size-7 place-items-center rounded-[8px] text-muted hover:bg-surface hover:text-ink"
                 >
-                  <Icon name="trash" size="s" />
+                  <Icon name="moreV" size="s" />
                 </button>
-              ))}
+              }
+            />
           </span>
         </div>
-        <p
-          className={cn(
-            'text-[14px] leading-[1.8] break-words whitespace-pre-line',
-            c.kind === 'task' && c.status === 'done' && 'text-muted line-through',
-          )}
-          dir="auto"
-        >
-          {c.body}
-        </p>
+        {editing ? (
+          <div className="flex flex-col gap-2 [&>span]:min-h-12 [&>span]:py-2.5">
+            <Textarea
+              value={draft}
+              rows={1}
+              maxLength={COMMENT_MAX}
+              aria-label="متن یادداشت"
+              className="field-sizing-content max-h-60"
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                loading={update.isPending}
+                disabled={!draft.trim() || draft.trim() === c.body}
+                onClick={() =>
+                  update.mutate(
+                    { id: c.id, body: draft },
+                    { onSuccess: () => setEditing(false), onError: fail },
+                  )
+                }
+              >
+                ذخیره
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+                انصراف
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p
+            className={cn(
+              'text-[14px] leading-[1.8] break-words whitespace-pre-line',
+              c.kind === 'task' && c.status === 'done' && 'text-muted line-through',
+            )}
+            dir="auto"
+          >
+            {c.body}
+          </p>
+        )}
         {extra}
       </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        icon="trash"
+        tone="neg"
+        title="این یادداشت حذف شود؟"
+        description="از فهرست برداشته می‌شود؛ در لاگ فعالیت می‌ماند."
+        actions={
+          <>
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              onClick={() => remove.mutate(c.id, { onSuccess: () => setConfirming(false), onError: fail })}
+            >
+              حذف
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>
+              انصراف
+            </Button>
+          </>
+        }
+      />
     </li>
   );
 }

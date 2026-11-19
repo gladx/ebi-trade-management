@@ -444,12 +444,12 @@ export function useAddComment(entity: CommentTarget, entityId: number) {
   });
 }
 
-/** A task's status, by anyone who may see it. */
-export function useSetTaskStatus() {
+/** One change to a comment: a task's status, pinning, or (its author) its text. */
+export function useUpdateComment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status }: { id: number; status: TaskStatus }) =>
-      api(`/api/comments/${id}`, { method: 'PATCH', body: { status } }),
+    mutationFn: ({ id, ...patch }: { id: number; status?: TaskStatus; body?: string; pinned?: boolean }) =>
+      api(`/api/comments/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: ['comments'] }),
@@ -461,11 +461,17 @@ export function useSetTaskStatus() {
 type NotesPage = { items: NoteItem[]; hasMore: boolean; openTasks: number };
 
 /** The dashboard's feed of comments, newest first. */
-export function useNotes(params: { kind?: CommentKind; open?: '1' }) {
+export function useNotes(params: {
+  kind?: CommentKind;
+  open?: '1';
+  pinned?: '1';
+  pinnedFirst?: '1';
+  limit?: number;
+}) {
   return useInfiniteQuery({
     queryKey: ['notes', params],
     queryFn: ({ pageParam }) =>
-      api<NotesPage>('/api/notes', { query: { ...params, limit: 15, before: pageParam } }),
+      api<NotesPage>('/api/notes', { query: { limit: 20, ...params, before: pageParam } }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.id : undefined),
   });

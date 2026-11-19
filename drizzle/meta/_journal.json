@@ -64,6 +64,13 @@
       "when": 1795106376323,
       "tag": "0008_comment_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795107380731,
+      "tag": "0009_comment_pin_edit",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
 import type { Comment, NoteItem } from '../../shared/api-types';
 import {
@@ -23,7 +23,7 @@ import {
   parseQuery,
   type Router,
 } from '../http';
-import { photoVersion, recorderName } from '../repo';
+import { nowIso, photoVersion, recorderName } from '../repo';
 
 /*
  * Comments («یادداشت‌ها»): a note, a point the customer made, or a task (todo → doing → done), on a deposit,
@@ -110,6 +110,8 @@ const cols = {
   userPhoto: photoVersion('user', comments.userId),
   userSystem: sql<number>`(select sr.system from roles sr where sr.id = ${users.roleId})`,
   body: comments.body,
+  pinnedAt: comments.pinnedAt,
+  editedAt: comments.editedAt,
   createdAt: comments.createdAt,
 };
 
@@ -117,7 +119,7 @@ function rows(
   db: Conn,
   ctx: AuthedCtx,
   where: Parameters<typeof and>[0],
-  order: 'asc' | 'desc' = 'asc',
+  order: 'asc' | 'desc' | 'pinned' = 'asc',
   limit?: number,
 ): Comment[] {
   const q = db
@@ -125,9 +127,18 @@ function rows(
     .from(comments)
     .innerJoin(users, eq(users.id, comments.userId))
     .where(and(where, isNull(comments.deletedAt)))
-    .orderBy(order === 'asc' ? asc(comments.id) : desc(comments.id));
-  return (limit ? q.limit(limit) : q).all().map(({ userSystem, ...c }) => ({
+    .orderBy(
+      ...(order === 'asc'
+        ? [asc(comments.id)]
+        : order === 'desc'
+          ? [desc(comments.id)]
+          : // Pinned first, the latest pinned on top, then the newest.
+            [sql`${comments.pinnedAt} is null`, desc(comments.pinnedAt), desc(comments.id)]),
+    );
+  return (limit ? q.limit(limit) : q).all().map(({ userSystem, pinnedAt, editedAt, ...c }) => ({
     ...c,
+    pinned: !!pinnedAt,
+    edited: !!editedAt,
     // The technical manager sees their own name and picture; everyone else sees the role.
     userName: ctx.user.role.system && c.userId === ctx.user.id ? ctx.user.name : (c.userName ?? '—'),
     userPhoto: userSystem && !ctx.user.role.system ? null : c.userPhoto,
@@ -173,9 +184,10 @@ export function registerCommentRoutes(r: Router) {
         inArray(comments.entity, targets),
         q.kind ? eq(comments.kind, q.kind) : undefined,
         q.open ? and(eq(comments.kind, 'task'), ne(comments.status, 'done')) : undefined,
+        q.pinned ? isNotNull(comments.pinnedAt) : undefined,
         q.before ? lt(comments.id, q.before) : undefined,
       ),
-      'desc',
+      q.pinnedFirst ? 'pinned' : 'desc',
       q.limit + 1,
     );
     const items: NoteItem[] = list.slice(0, q.limit).map((c) => {
@@ -238,29 +250,57 @@ export function registerCommentRoutes(r: Router) {
     return Response.json({ comment: rows(ctx.db, ctx, eq(comments.id, id))[0] }, { status: 201 });
   });
 
-  /** A task's status: anyone who may see it moves it along. */
+  /**
+   * One change to a comment: a task's status or pinning (anyone who may see it), or its text (its author).
+   */
   r.authed('PATCH', '/api/comments/:id', async (ctx) => {
     const c = liveComment(ctx, paramId(ctx));
-    if (c.kind !== 'task') throw new ApiError(409, 'NOT_A_TASK', 'فقط «کار» وضعیت دارد.');
-    const { status } = await parseBody(ctx, commentPatch);
-    if (status !== c.status) {
-      ctx.db.transaction((tx) => {
-        tx.update(comments).set({ status }).where(eq(comments.id, c.id)).run();
+    const patch = await parseBody(ctx, commentPatch);
+    const subjectOf = {
+      entity: c.entity === 'general' ? ('settings' as const) : c.entity,
+      entityId: c.entity === 'general' ? null : c.entityId,
+    };
+    ctx.db.transaction((tx) => {
+      if (patch.status !== undefined && patch.status !== c.status) {
+        if (c.kind !== 'task') throw new ApiError(409, 'NOT_A_TASK', 'فقط «کار» وضعیت دارد.');
+        tx.update(comments).set({ status: patch.status }).where(eq(comments.id, c.id)).run();
         logActivity(tx, ctx, {
           action: 'update',
-          entity: c.entity === 'general' ? 'settings' : c.entity,
-          entityId: c.entity === 'general' ? null : c.entityId,
+          ...subjectOf,
           summary: `وضعیت کار «${excerpt(c.body)}» تغییر کرد.`,
           changes: [
             {
               label: 'وضعیت کار',
               from: c.status ? TASK_STATUS_LABELS[c.status] : '—',
-              to: TASK_STATUS_LABELS[status],
+              to: TASK_STATUS_LABELS[patch.status],
             },
           ],
         });
-      });
-    }
+      }
+      if (patch.body !== undefined && patch.body !== c.body) {
+        if (c.userId !== ctx.user.id) {
+          throw new ApiError(403, 'NOT_YOUR_COMMENT', 'فقط نویسندهٔ یادداشت می‌تواند آن را ویرایش کند.');
+        }
+        tx.update(comments).set({ body: patch.body, editedAt: nowIso() }).where(eq(comments.id, c.id)).run();
+        logActivity(tx, ctx, {
+          action: 'update',
+          ...subjectOf,
+          summary: `${COMMENT_KIND_LABELS[c.kind]} ویرایش شد.`,
+          changes: [{ label: 'متن', from: excerpt(c.body), to: excerpt(patch.body) }],
+        });
+      }
+      if (patch.pinned !== undefined && patch.pinned !== !!c.pinnedAt) {
+        tx.update(comments)
+          .set({ pinnedAt: patch.pinned ? nowIso() : null })
+          .where(eq(comments.id, c.id))
+          .run();
+        logActivity(tx, ctx, {
+          action: 'update',
+          ...subjectOf,
+          summary: `${COMMENT_KIND_LABELS[c.kind]} «${excerpt(c.body)}» ${patch.pinned ? 'سنجاق شد' : 'از سنجاق برداشته شد'}.`,
+        });
+      }
+    });
     return { comment: rows(ctx.db, ctx, eq(comments.id, c.id))[0] };
   });
 
