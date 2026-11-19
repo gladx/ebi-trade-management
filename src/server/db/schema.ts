@@ -18,6 +18,7 @@ import type {
   PhotoEntity,
 } from '../../shared/api-types';
 import type { FixedSide, HavalehStatus } from '../../shared/balance';
+import type { CommentKind, CommentTarget, TaskStatus } from '../../shared/comments';
 import type { UserSettings } from '../../shared/format';
 import type { Permissions } from '../../shared/permissions';
 import type { StatementSettings } from '../../shared/statement-settings';
@@ -275,16 +276,27 @@ export const comments = sqliteTable(
   'comments',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    entity: text().$type<AttachmentEntity>().notNull(),
+    entity: text().$type<CommentTarget>().notNull(),
+    /** 0 for a general comment. */
     entityId: integer('entity_id').notNull(),
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
+    kind: text().$type<CommentKind>().notNull().default('note'),
+    /** A task's status; null for the other kinds. */
+    status: text().$type<TaskStatus>(),
     body: text().notNull(),
     createdAt: text('created_at').notNull().default(now),
     deletedAt: text('deleted_at'),
   },
-  (t) => [index('comments_entity_idx').on(t.entity, t.entityId)],
+  (t) => [
+    index('comments_entity_idx').on(t.entity, t.entityId),
+    check('comments_kind', sql`${t.kind} in ('note', 'customer', 'task')`),
+    check(
+      'comments_status',
+      sql`(${t.kind} = 'task' and ${t.status} in ('todo', 'doing', 'done')) or (${t.kind} <> 'task' and ${t.status} is null)`,
+    ),
+  ],
 );
 
 /** Profile pictures of users, customers and suppliers: one per person, replaced in place. */

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { ATTACHMENT_ENTITIES } from './api-types';
+import { COMMENT_KINDS, TASK_STATUSES } from './comments';
 import { BASE_CURRENCY, isForeignCurrency, isKnownCurrency } from './currencies';
 import { isValidISODate, MAX_AMOUNT_MINOR } from './format';
 import { MAX_EDIT_WINDOW_DAYS } from './permissions';
@@ -295,7 +296,21 @@ export const statementSettingsPatch = z.object({
 export type StatementSettingsPatch = z.input<typeof statementSettingsPatch>;
 
 export const COMMENT_MAX = 1000;
-export const commentInput = z.object({ body: requiredText(COMMENT_MAX) });
+export const commentInput = z.object({
+  body: requiredText(COMMENT_MAX),
+  kind: z.enum(COMMENT_KINDS).default('note'),
+});
+export const commentPatch = z.object({ status: z.enum(TASK_STATUSES) });
+export const notesQuery = z.object({
+  kind: z.enum(COMMENT_KINDS).optional(),
+  /** Only tasks not done yet. */
+  open: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  before: z.coerce.number().int().positive().optional(),
+});
 
 export const ATTACHMENT_NOTE_MAX = 300;
 

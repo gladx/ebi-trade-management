@@ -506,3 +506,60 @@ describe('comments', () => {
     expect(log[0].summary).toContain('بررسی شد.');
   });
 });
+
+describe('note kinds, tasks and the dashboard feed', () => {
+  const t = startTestServer();
+
+  test('a task starts undone and anyone who sees it moves it along; other kinds have no status', async () => {
+    const boss = await admin(t);
+    const customer = (await boss.post('/api/customers', { code: 'K1', name: 'مشتری کار' })).data.customer;
+    const inv = (
+      await boss.post('/api/invoices', {
+        customerId: customer.id,
+        supplierId: (await boss.post('/api/suppliers', { name: 'فروشگاه کار' })).data.supplier.id,
+        number: 'T-9',
+        issuedOn: today,
+        currency: 'CNY',
+        amountMinor: fen(10),
+      })
+    ).data.invoice;
+    const task = (await boss.post(`/api/comments/invoice/${inv.id}`, { body: 'پیگیری پرداخت', kind: 'task' }))
+      .data.comment;
+    expect(task).toMatchObject({ kind: 'task', status: 'todo' });
+    const point = (
+      await boss.post(`/api/comments/customer/${customer.id}`, { body: 'تحویل در گمرک', kind: 'customer' })
+    ).data.comment;
+    expect(point).toMatchObject({ kind: 'customer', status: null });
+    expect((await boss.patch(`/api/comments/${point.id}`, { status: 'done' })).status).toBe(409);
+
+    const viewer = await member(t, { invoices: 'view', customers: 'view' });
+    const moved = await viewer.patch(`/api/comments/${task.id}`, { status: 'doing' });
+    expect(moved.data.comment.status).toBe('doing');
+    expect((await viewer.patch(`/api/comments/${task.id}`, { status: 'nope' })).status).toBe(400);
+  });
+
+  test('general notes are for everyone; the feed links each note and counts open tasks', async () => {
+    const boss = await admin(t);
+    const general = await boss.post('/api/comments/general/0', { body: 'جلسهٔ شنبه', kind: 'task' });
+    expect(general.status).toBe(201);
+    expect((await boss.post('/api/comments/general/5', { body: 'x' })).status).toBe(404);
+
+    const feed = (await boss.get('/api/notes')).data;
+    expect(feed.items[0]).toMatchObject({ entity: 'general', target: { label: null, customerId: null } });
+    const onInvoice = feed.items.find((n: any) => n.entity === 'invoice');
+    expect(onInvoice.target).toMatchObject({ label: 'فاکتور T-9', customerName: 'مشتری کار' });
+    const onCustomer = feed.items.find((n: any) => n.entity === 'customer');
+    expect(onCustomer.target.label).toBe('مشتری کار');
+    expect(feed.openTasks).toBe(2);
+    const open = (await boss.get('/api/notes?open=1')).data.items;
+    expect(open.every((n: any) => n.kind === 'task' && n.status !== 'done')).toBe(true);
+
+    // Someone who sees neither invoices nor customers gets only the general notes.
+    const other = await member(t, { deposits: 'view' });
+    const theirs = (await other.get('/api/notes')).data.items;
+    expect(theirs.map((n: any) => n.entity)).toEqual(['general']);
+    expect((await other.patch(`/api/comments/${general.data.comment.id}`, { status: 'done' })).status).toBe(
+      200,
+    );
+  });
+});

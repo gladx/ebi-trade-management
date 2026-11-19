@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -8,7 +9,7 @@ import { applyDigits, formatDate, formatNumber } from '../../shared/format';
 import type { Section } from '../../shared/permissions';
 import type { ListQuery } from '../../shared/schemas';
 import { Toolbar } from '../app/Shell';
-import { errorMessage } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { useCan, useEditLocked } from '../lib/me';
 import { type RecordKind, useDeleteRecord, useLookup, useRecords, useRestoreRecord } from '../lib/queries';
 import { useSettings } from '../lib/settings';
@@ -881,4 +882,50 @@ export function AllRecordsList({ customerId }: { customerId: number }) {
       {open?.kind === 'invoices' && <InvoiceForm record={open.record} onClose={() => setOpen(null)} />}
     </>
   );
+}
+
+/* ---------------------------------------------------------------- a record opened from a link */
+
+const KIND_OF_ENTITY = {
+  deposit: 'deposits',
+  havaleh: 'havalehs',
+  invoice: 'invoices',
+  payout: 'payouts',
+} as const;
+export type RecordEntity = keyof typeof KIND_OF_ENTITY;
+
+/**
+ * Opens one record's form by its kind and id, as a link from the dashboard's notes does
+ * (`/customers/3?open=invoice-12`): the record is fetched, then shown in its own form.
+ */
+export function OpenRecord({
+  entity,
+  id,
+  onClose,
+}: {
+  entity: RecordEntity;
+  id: number;
+  onClose: () => void;
+}) {
+  const kind = KIND_OF_ENTITY[entity];
+  const q = useQuery({
+    queryKey: [kind, 'one', id],
+    queryFn: async () => Object.values(await api<Record<string, unknown>>(`/api/${kind}/${id}`))[0],
+  });
+  if (q.isError) {
+    toastError('این رکورد پیدا نشد یا به آن دسترسی ندارید.');
+    onClose();
+    return null;
+  }
+  if (!q.data) return null;
+  switch (entity) {
+    case 'deposit':
+      return <DepositForm record={q.data as Deposit} onClose={onClose} />;
+    case 'havaleh':
+      return <HavalehForm record={q.data as Havaleh} onClose={onClose} />;
+    case 'invoice':
+      return <InvoiceForm record={q.data as Invoice} onClose={onClose} />;
+    case 'payout':
+      return <PayoutForm record={q.data as Payout} onClose={onClose} />;
+  }
 }

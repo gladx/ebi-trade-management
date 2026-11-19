@@ -1,4 +1,5 @@
 import type { Balances, FixedSide, HavalehStatus } from './balance';
+import type { CommentKind, CommentTarget, TaskStatus } from './comments';
 import type { UserSettings } from './format';
 import type { Permissions } from './permissions';
 import type { StatementResult } from './statement';
@@ -209,8 +210,10 @@ export type AttachmentEntity = (typeof ATTACHMENT_ENTITIES)[number];
 
 export type Comment = {
   id: number;
-  entity: AttachmentEntity;
+  entity: CommentTarget;
   entityId: number;
+  kind: CommentKind;
+  status: TaskStatus | null;
   userId: number;
   /** «مدیر سیستم» for a technical manager, to those who do not hold that role. */
   userName: string;
@@ -220,6 +223,16 @@ export type Comment = {
   createdAt: string;
   /** The signed-in user wrote it, and may delete it. */
   mine: boolean;
+};
+
+/** A comment in the dashboard's feed, with what it is about and where that is. */
+export type NoteItem = Comment & {
+  target: {
+    /** «فاکتور ۱۲۳»، «حوالهٔ ۲»، «Ali»; null for a general comment. */
+    label: string | null;
+    customerId: number | null;
+    customerName: string | null;
+  };
 };
 
 export const PHOTO_ENTITIES = ['user', 'customer', 'supplier'] as const;

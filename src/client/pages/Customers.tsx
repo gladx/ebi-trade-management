@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { type Customer, photoUrl } from '../../shared/api-types';
 import { balanceRows } from '../../shared/balance';
@@ -9,9 +9,18 @@ import { applyDigits } from '../../shared/format';
 import type { Section } from '../../shared/permissions';
 import { normalizeSearch } from '../../shared/text';
 import { Page, Toolbar } from '../app/Shell';
+import { Comments } from '../components/Comments';
 import { CustomerForm } from '../components/forms';
 import { CurrencyFlag } from '../components/pickers';
-import { AllRecordsList, DepositList, HavalehList, InvoiceList, PayoutList } from '../components/RecordLists';
+import {
+  AllRecordsList,
+  DepositList,
+  HavalehList,
+  InvoiceList,
+  OpenRecord,
+  PayoutList,
+  type RecordEntity,
+} from '../components/RecordLists';
 import { StatementDialog } from '../components/StatementDialog';
 import { BalanceChips, type Column, DataTable, Money, Panel } from '../components/table';
 import { errorMessage } from '../lib/api';
@@ -170,6 +179,9 @@ export function CustomerPage() {
   const can = useCan();
   const s = useSettings();
   const query = useCustomer(Number.isSafeInteger(id) && id > 0 ? id : undefined);
+  // A link from a note opens one of the customer's records: ?open=invoice-12.
+  const [search, setSearch] = useSearchParams();
+  const openMatch = /^(deposit|havaleh|invoice|payout)-(\d+)$/.exec(search.get('open') ?? '');
   const save = useSaveCustomer();
   const kinds = TABS.filter((t) => can(t.section));
   // «همه» first, when there is more than one kind to put together.
@@ -300,6 +312,10 @@ export function CustomerPage() {
         {customer.note && <p className="rounded-[10px] bg-surface-2 px-3 py-2 text-s">{customer.note}</p>}
       </Panel>
 
+      <Panel title="یادداشت‌های مشتری">
+        <Comments entity="customer" entityId={customer.id} bare />
+      </Panel>
+
       {tabs.length === 0 || !tab ? (
         <p className="text-s text-muted">نقش شما به رکوردهای مالی این مشتری دسترسی ندارد.</p>
       ) : (
@@ -321,6 +337,21 @@ export function CustomerPage() {
       )}
 
       {editing && <CustomerForm record={customer} onClose={() => setEditing(false)} />}
+      {openMatch && (
+        <OpenRecord
+          entity={openMatch[1] as RecordEntity}
+          id={Number(openMatch[2])}
+          onClose={() =>
+            setSearch(
+              (p) => {
+                p.delete('open');
+                return p;
+              },
+              { replace: true },
+            )
+          }
+        />
+      )}
       {statement && <StatementDialog customer={customer} onClose={() => setStatement(false)} />}
       <ConfirmDialog
         open={toggling}

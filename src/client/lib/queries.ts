@@ -22,6 +22,7 @@ import type {
   ListResponse,
   Lookup,
   Me,
+  NoteItem,
   OrgSettings,
   Payout,
   PhotoEntity,
@@ -30,6 +31,7 @@ import type {
   Supplier,
   UserItem,
 } from '../../shared/api-types';
+import type { CommentKind, CommentTarget, TaskStatus } from '../../shared/comments';
 import type { UserSettings } from '../../shared/format';
 import type {
   ActivityQuery,
@@ -420,7 +422,7 @@ export function useSetPhoto(entity: PhotoEntity) {
   });
 }
 
-export function useComments(entity: AttachmentEntity, entityId: number) {
+export function useComments(entity: CommentTarget, entityId: number) {
   return useQuery({
     queryKey: ['comments', entity, entityId],
     queryFn: async () =>
@@ -428,12 +430,44 @@ export function useComments(entity: AttachmentEntity, entityId: number) {
   });
 }
 
-export function useAddComment(entity: AttachmentEntity, entityId: number) {
+export function useAddComment(entity: CommentTarget, entityId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: string) =>
-      api(`/api/comments/${entity}/${entityId}`, { method: 'POST', body: { body } }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['comments'] }), invalidateMoney(qc)]),
+    mutationFn: (input: { body: string; kind: CommentKind }) =>
+      api(`/api/comments/${entity}/${entityId}`, { method: 'POST', body: input }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['comments'] }),
+        qc.invalidateQueries({ queryKey: ['notes'] }),
+        invalidateMoney(qc),
+      ]),
+  });
+}
+
+/** A task's status, by anyone who may see it. */
+export function useSetTaskStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: TaskStatus }) =>
+      api(`/api/comments/${id}`, { method: 'PATCH', body: { status } }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['comments'] }),
+        qc.invalidateQueries({ queryKey: ['notes'] }),
+      ]),
+  });
+}
+
+type NotesPage = { items: NoteItem[]; hasMore: boolean; openTasks: number };
+
+/** The dashboard's feed of comments, newest first. */
+export function useNotes(params: { kind?: CommentKind; open?: '1' }) {
+  return useInfiniteQuery({
+    queryKey: ['notes', params],
+    queryFn: ({ pageParam }) =>
+      api<NotesPage>('/api/notes', { query: { ...params, limit: 15, before: pageParam } }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.id : undefined),
   });
 }
 
@@ -441,7 +475,12 @@ export function useDeleteComment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api(`/api/comments/${id}`, { method: 'DELETE' }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['comments'] }), invalidateMoney(qc)]),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['comments'] }),
+        qc.invalidateQueries({ queryKey: ['notes'] }),
+        invalidateMoney(qc),
+      ]),
   });
 }
 

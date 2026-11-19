@@ -7,6 +7,7 @@ import { currencyLabel, sortCurrencies } from '../../shared/currencies';
 import { formatDateTime, formatNumber, todayISO } from '../../shared/format';
 import { Brand, Page, useNav } from '../app/Shell';
 import { DepositForm, HavalehForm, InvoiceForm, PayoutForm } from '../components/forms';
+import { NotesPanel } from '../components/NotesPanel';
 import { BalanceChips, Money, Panel } from '../components/table';
 import { useAuthedMe, useCan } from '../lib/me';
 import { useActivity, useBalanceReport } from '../lib/queries';
@@ -62,6 +63,8 @@ export function DashboardPage() {
           ))}
         </div>
       )}
+
+      <NotesPanel />
 
       {can('reports') && (
         <Panel
