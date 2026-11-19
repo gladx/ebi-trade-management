@@ -65,6 +65,12 @@ sudo useradd --system --home /var/lib/trade --shell /usr/sbin/nologin trade
 sudo mkdir -p /opt/trade /var/lib/trade /etc/trade /var/backups/trade
 ```
 
+پوشهٔ برنامه باید برای کاربر `trade` باز باشد (روی سرورهایی که `umask` سخت‌گیرانه دارند خودبه‌خود نیست):
+
+```bash
+sudo chmod 755 /opt/trade
+```
+
 ```bash
 sudo chown trade:trade /var/lib/trade /var/backups/trade
 ```
@@ -399,16 +405,17 @@ sudo journalctl -u trade --since "1 hour ago" --no-pager
 curl -i http://127.0.0.1:3100/api/health
 ```
 
-| نشانه                                                | علت معمول                                                                                                                                                                         |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `502 Bad Gateway` از nginx                           | برنامه روشن نیست: `systemctl status trade` و `journalctl -u trade`                                                                                                                |
-| برنامه بالا نمی‌آید و در لاگ از `BASIC_AUTH` می‌گوید | فقط یکی از `BASIC_AUTH_USER` و `BASIC_AUTH_PASSWORD` پر است                                                                                                                       |
-| «درخواست از مبدأ نامعتبر است»                        | `APP_ORIGIN` با نشانی‌ای که در مرورگر باز می‌کنید یکی نیست (http/https یا دامنه)                                                                                                  |
-| ورود انجام می‌شود ولی بلافاصله بیرون می‌اندازد       | `APP_ORIGIN` با `https` است ولی سایت روی http باز شده؛ HTTPS را راه بیندازید                                                                                                      |
-| همه با «تلاش‌های ورود زیاد بود» روبه‌رو می‌شوند      | `TRUST_PROXY=1` نیست و همه از دید برنامه یک آی‌پی دارند                                                                                                                           |
-| آپلود رسید خطای `413` می‌دهد                         | `client_max_body_size` در nginx کم است                                                                                                                                            |
-| `status=203/EXEC` در systemd یا `Exec format error`  | فایل اجرایی برای این سرور ساخته نشده (مثلاً نسخهٔ Mac فرستاده شده). روی سرور `file /opt/trade/trade` باید `ELF ... x86-64` بگوید؛ وگرنه `dist/trade-linux-x64` را بفرستید (بخش ۳) |
-| `permission denied` روی پایگاه‌داده                  | مالک `/var/lib/trade` باید `trade` باشد: `sudo chown -R trade:trade /var/lib/trade`                                                                                               |
+| نشانه                                                   | علت معمول                                                                                                                                                                         |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `502 Bad Gateway` از nginx                              | برنامه روشن نیست: `systemctl status trade` و `journalctl -u trade`                                                                                                                |
+| برنامه بالا نمی‌آید و در لاگ از `BASIC_AUTH` می‌گوید    | فقط یکی از `BASIC_AUTH_USER` و `BASIC_AUTH_PASSWORD` پر است                                                                                                                       |
+| «درخواست از مبدأ نامعتبر است»                           | `APP_ORIGIN` با نشانی‌ای که در مرورگر باز می‌کنید یکی نیست (http/https یا دامنه)                                                                                                  |
+| ورود انجام می‌شود ولی بلافاصله بیرون می‌اندازد          | `APP_ORIGIN` با `https` است ولی سایت روی http باز شده؛ HTTPS را راه بیندازید                                                                                                      |
+| همه با «تلاش‌های ورود زیاد بود» روبه‌رو می‌شوند         | `TRUST_PROXY=1` نیست و همه از دید برنامه یک آی‌پی دارند                                                                                                                           |
+| آپلود رسید خطای `413` می‌دهد                            | `client_max_body_size` در nginx کم است                                                                                                                                            |
+| `status=203/EXEC` در systemd یا `Exec format error`     | فایل اجرایی برای این سرور ساخته نشده (مثلاً نسخهٔ Mac فرستاده شده). روی سرور `file /opt/trade/trade` باید `ELF ... x86-64` بگوید؛ وگرنه `dist/trade-linux-x64` را بفرستید (بخش ۳) |
+| `Failed to execute /opt/trade/trade: Permission denied` | فایل یا پوشه برای کاربر `trade` قابل اجرا نیست: `sudo chmod 755 /opt/trade /opt/trade/trade`. اگر ماند، `findmnt -T /opt/trade` نباید `noexec` نشان دهد                           |
+| `permission denied` روی پایگاه‌داده                     | مالک `/var/lib/trade` باید `trade` باشد: `sudo chown -R trade:trade /var/lib/trade`                                                                                               |
 
 ---
 
