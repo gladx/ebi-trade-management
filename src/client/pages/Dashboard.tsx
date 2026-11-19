@@ -64,8 +64,6 @@ export function DashboardPage() {
         </div>
       )}
 
-      <NotesPanel />
-
       {can('reports') && (
         <Panel
           title="جمع ماندهٔ مشتریان"
@@ -119,6 +117,8 @@ export function DashboardPage() {
             )}
           </Panel>
         )}
+
+        <NotesPanel />
 
         {can('activity') && (
           <Panel
