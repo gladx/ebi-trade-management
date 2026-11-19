@@ -186,16 +186,35 @@ export function Avatar({
   hue,
   size = 'md',
   off,
+  src,
   className,
 }: {
   name: string;
   id?: number;
   hue?: number;
+  /** The person's picture; initials when there is none. */
+  src?: string;
   size?: keyof typeof AV_SIZE;
   off?: boolean;
   className?: string;
 }) {
   const h = hue ?? avatarHue(id ?? 1);
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        className={cn(
+          'flex-none rounded-full bg-surface-2 object-cover',
+          AV_SIZE[size],
+          off && 'opacity-60',
+          className,
+        )}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"

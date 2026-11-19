@@ -24,6 +24,8 @@ export type Me = {
   permissions: Permissions;
   settings: UserSettings;
   org: OrgSettings;
+  /** Version of the profile picture (null: none). */
+  photo: string | null;
 };
 
 export type UserItem = {
@@ -34,6 +36,8 @@ export type UserItem = {
   roleName: string;
   /** Holds «مدیر سیستم»: only listed for others who do. */
   system: boolean;
+  note: string | null;
+  photo: string | null;
   disabledAt: string | null;
   lastLoginAt: string | null;
   createdAt: string;
@@ -110,6 +114,7 @@ export type Customer = {
   name: string;
   phone: string | null;
   note: string | null;
+  photo: string | null;
   disabledAt: string | null;
   createdAt: string;
   balances: Balances;
@@ -119,14 +124,15 @@ export type Supplier = {
   id: number;
   name: string;
   note: string | null;
+  photo: string | null;
   disabledAt: string | null;
   createdAt: string;
 };
 
 /** Names for pickers, readable by every signed-in user whatever their role. */
 export type Lookup = {
-  customers: { id: number; code: string; name: string; disabled: boolean }[];
-  suppliers: { id: number; name: string; disabled: boolean }[];
+  customers: { id: number; code: string; name: string; disabled: boolean; photo: string | null }[];
+  suppliers: { id: number; name: string; disabled: boolean; photo: string | null }[];
 };
 
 type RecordBase = {
@@ -208,11 +214,21 @@ export type Comment = {
   userId: number;
   /** «مدیر سیستم» for a technical manager, to those who do not hold that role. */
   userName: string;
+  /** The author's picture version (none shown for a hidden technical manager). */
+  userPhoto: string | null;
   body: string;
   createdAt: string;
   /** The signed-in user wrote it, and may delete it. */
   mine: boolean;
 };
+
+export const PHOTO_ENTITIES = ['user', 'customer', 'supplier'] as const;
+export type PhotoEntity = (typeof PHOTO_ENTITIES)[number];
+
+/** Where a profile picture is served; the version makes each new one a new URL. */
+export function photoUrl(entity: PhotoEntity, id: number, version: string | null | undefined) {
+  return version ? `/api/photos/${entity}/${id}?v=${encodeURIComponent(version)}` : undefined;
+}
 
 export type Attachment = {
   id: number;

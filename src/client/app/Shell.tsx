@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
+import { photoUrl } from '../../shared/api-types';
 import { APP_NAME, APP_TAGLINE, BRAND_NAME } from '../../shared/copy';
 import { can, type Permissions, type Section } from '../../shared/permissions';
 import { useAuthedMe } from '../lib/me';
@@ -69,7 +70,7 @@ function UserBox({ onDone }: { onDone?: () => void }) {
   const navigate = useNavigate();
   return (
     <div className="flex items-center gap-2.5 border-t border-line px-2 pt-3">
-      <Avatar name={me.name} id={me.id} />
+      <Avatar name={me.name} id={me.id} src={photoUrl('user', me.id, me.photo)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <b className="truncate text-s">{me.name}</b>
         <span className="truncate text-c text-muted">{me.role.name}</span>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { Supplier } from '../../shared/api-types';
+import { photoUrl, type Supplier } from '../../shared/api-types';
 import { normalizeSearch } from '../../shared/text';
 import { Page, Toolbar } from '../app/Shell';
 import { SupplierForm } from '../components/forms';
@@ -10,7 +10,7 @@ import { errorMessage } from '../lib/api';
 import { useCan } from '../lib/me';
 import { useSaveSupplier, useSuppliers } from '../lib/queries';
 import { Button } from '../ui/Button';
-import { Badge } from '../ui/display';
+import { Avatar, Badge } from '../ui/display';
 import { TextInput } from '../ui/form';
 import { toast, toastError } from '../ui/toast';
 
@@ -63,6 +63,7 @@ export function SuppliersPage() {
       mobile: 'title',
       cell: (sp) => (
         <span className="flex items-center gap-2">
+          <Avatar name={sp.name} id={sp.id} src={photoUrl('supplier', sp.id, sp.photo)} size="sm" />
           <span className="font-semibold">{sp.name}</span>
           {sp.disabledAt && <Badge kind="disabled" />}
         </span>
@@ -70,7 +71,7 @@ export function SuppliersPage() {
     },
     {
       key: 'note',
-      header: 'یادداشت',
+      header: 'توضیحات',
       icon: 'note',
       cell: (sp) => <span className="text-muted">{sp.note ?? '—'}</span>,
     },

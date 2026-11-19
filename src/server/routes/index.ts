@@ -5,6 +5,7 @@ import { registerAuthRoutes } from './auth';
 import { registerCommentRoutes } from './comments';
 import { registerInvoiceRoutes } from './invoices';
 import { registerPartyRoutes } from './parties';
+import { registerPhotoRoutes } from './photos';
 import { registerRecordRoutes } from './records';
 import { registerStatementRoutes } from './statements';
 import { registerUserRoutes } from './users';
@@ -19,5 +20,6 @@ export function registerRoutes(r: Router) {
   registerInvoiceRoutes(r);
   registerAttachmentRoutes(r);
   registerCommentRoutes(r);
+  registerPhotoRoutes(r);
   registerStatementRoutes(r);
 }

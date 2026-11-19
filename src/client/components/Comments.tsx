@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { AttachmentEntity } from '../../shared/api-types';
+import { type AttachmentEntity, photoUrl } from '../../shared/api-types';
 import { formatDateTime } from '../../shared/format';
 import { COMMENT_MAX } from '../../shared/schemas';
 import { errorMessage } from '../lib/api';
@@ -22,6 +22,7 @@ export function Comments({ entity, entityId }: { entity: AttachmentEntity; entit
   const add = useAddComment(entity, entityId);
   const remove = useDeleteComment();
   const [body, setBody] = useState('');
+  const [confirming, setConfirming] = useState<number | null>(null);
   const items = list.data ?? [];
 
   function send() {
@@ -42,22 +43,54 @@ export function Comments({ entity, entityId }: { entity: AttachmentEntity; entit
         <ul className="flex flex-col gap-2">
           {items.map((c) => (
             <li key={c.id} className="flex gap-2.5">
-              <Avatar name={c.userName} id={c.userId} size="sm" />
+              <Avatar
+                name={c.userName}
+                id={c.userId}
+                src={photoUrl('user', c.userId, c.userPhoto)}
+                size="sm"
+              />
               <div className="flex min-w-0 flex-1 flex-col rounded-[12px] bg-surface-2 px-3 py-2">
                 <div className="flex items-center gap-2 text-c">
                   <b className="truncate">{c.userName}</b>
                   <span className="text-muted">{formatDateTime(c.createdAt, s)}</span>
-                  {c.mine && (
-                    <button
-                      type="button"
-                      aria-label="حذف کامنت"
-                      disabled={remove.isPending}
-                      onClick={() => remove.mutate(c.id, { onError: (err) => toastError(errorMessage(err)) })}
-                      className="ms-auto grid size-7 place-items-center rounded-[8px] text-muted hover:text-neg"
-                    >
-                      <Icon name="trash" size="s" />
-                    </button>
-                  )}
+                  {c.mine &&
+                    (confirming === c.id ? (
+                      // Asked first: «حذف شود؟» with yes and no, in place of the bin.
+                      <span className="ms-auto flex items-center gap-1">
+                        <span className="text-neg">حذف شود؟</span>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          className="h-7 px-2.5"
+                          loading={remove.isPending}
+                          onClick={() =>
+                            remove.mutate(c.id, {
+                              onSuccess: () => setConfirming(null),
+                              onError: (err) => toastError(errorMessage(err)),
+                            })
+                          }
+                        >
+                          بله
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2"
+                          onClick={() => setConfirming(null)}
+                        >
+                          خیر
+                        </Button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label="حذف کامنت"
+                        onClick={() => setConfirming(c.id)}
+                        className="ms-auto grid size-7 place-items-center rounded-[8px] text-muted hover:text-neg"
+                      >
+                        <Icon name="trash" size="s" />
+                      </button>
+                    ))}
                 </div>
                 <p className="text-[14px] leading-[1.8] break-words whitespace-pre-line" dir="auto">
                   {c.body}

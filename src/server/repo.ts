@@ -1,6 +1,6 @@
 import { and, type AnyColumn, eq, isNull, lte, sql } from 'drizzle-orm';
 
-import type { Me, OrgSettings } from '../shared/api-types';
+import type { Me, OrgSettings, PhotoEntity } from '../shared/api-types';
 import { type Balances, mergeBalances } from '../shared/balance';
 import { BASE_CURRENCY } from '../shared/currencies';
 import { DEFAULT_SETTINGS } from '../shared/format';
@@ -8,7 +8,7 @@ import { SYSTEM_ROLE_NAME } from '../shared/permissions';
 import { normalizeStatementSettings } from '../shared/statement-settings';
 import type { SessionUser } from './auth';
 import type { Conn } from './db';
-import { customers, deposits, havalehs, payouts, settings, suppliers, users } from './db/schema';
+import { customers, deposits, havalehs, payouts, photos, settings, suppliers, users } from './db/schema';
 import { ApiError, notFound } from './http';
 
 export const nowIso = () => new Date().toISOString();
@@ -37,6 +37,7 @@ export function meOf(db: Conn, user: SessionUser): Me {
     permissions: user.permissions,
     settings: { ...DEFAULT_SETTINGS, ...user.settings },
     org: orgSettings(db),
+    photo: photoVersions(db, 'user').get(user.id) ?? null,
   };
 }
 
@@ -146,3 +147,21 @@ export const recorderName = sql<
 /** Number of live comments on a record, as a correlated subquery. */
 export const commentCount = (entity: string, idColumn: AnyColumn) =>
   sql<number>`(select count(*) from comments c where c.entity = ${entity} and c.entity_id = ${idColumn} and c.deleted_at is null)`;
+
+/** Every photo version of one kind of person, by id. */
+export function photoVersions(db: Conn, entity: PhotoEntity): Map<number, string> {
+  return new Map(
+    db
+      .select({ id: photos.entityId, v: photos.updatedAt })
+      .from(photos)
+      .where(eq(photos.entity, entity))
+      .all()
+      .map((r) => [r.id, r.v]),
+  );
+}
+
+/** The photo version of one person, as a correlated subquery. */
+export const photoVersion = (entity: PhotoEntity, idColumn: AnyColumn) =>
+  sql<
+    string | null
+  >`(select p.updated_at from photos p where p.entity = ${entity} and p.entity_id = ${idColumn})`;

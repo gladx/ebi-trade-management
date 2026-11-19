@@ -24,6 +24,7 @@ import type {
   Me,
   OrgSettings,
   Payout,
+  PhotoEntity,
   Role,
   StatementData,
   Supplier,
@@ -397,6 +398,25 @@ export function useUploadAttachments(entity: AttachmentEntity) {
       }
     },
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
+  });
+}
+
+/** Sets (a file) or removes (null) a person's profile picture. */
+export function useSetPhoto(entity: PhotoEntity) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: number; file: File | null }) => {
+      if (!file) return api(`/api/photos/${entity}/${id}`, { method: 'DELETE' });
+      const form = new FormData();
+      form.append('file', file, file.name);
+      return api(`/api/photos/${entity}/${id}`, { method: 'PUT', form });
+    },
+    onSuccess: () =>
+      Promise.all(
+        ['customers', 'customer', 'suppliers', 'users', 'lookup', 'comments', 'me'].map((key) =>
+          qc.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
   });
 }
 

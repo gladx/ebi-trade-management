@@ -50,6 +50,13 @@
       "when": 1795105736707,
       "tag": "0006_comments_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795105980116,
+      "tag": "0007_photos_and_user_note",
+      "breakpoints": true
     }
   ]
 }

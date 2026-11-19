@@ -43,6 +43,7 @@ import { Dialog } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
 import { Attachments, type PendingFile, PendingFiles } from './Attachments';
 import { Comments } from './Comments';
+import { type PhotoChange, PhotoPicker, photoUrl, useApplyPhoto } from './PhotoPicker';
 import { AmountInput, CurrencyPicker, DatePicker, type Option, OptionPicker, useAmountText } from './pickers';
 
 type Errors = Record<string, string>;
@@ -266,6 +267,8 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
   const [name, setName] = useState(record?.name ?? '');
   const [phone, setPhone] = useState(record?.phone ?? '');
   const [note, setNote] = useState(record?.note ?? '');
+  const [photo, setPhoto] = useState<PhotoChange>(null);
+  const pic = useApplyPhoto('customer');
 
   function submit() {
     const input = { code, name, phone, note };
@@ -273,7 +276,8 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
     save.mutate(
       { id: record?.id, input },
       {
-        onSuccess: () => {
+        onSuccess: async (res) => {
+          await pic.apply(res.customer.id, photo);
           toast({ message: record ? 'مشتری ویرایش شد' : 'مشتری ثبت شد' });
           onClose();
         },
@@ -287,11 +291,18 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
       title={record ? 'ویرایش مشتری' : 'مشتری جدید'}
       onClose={onClose}
       onSubmit={submit}
-      saving={save.isPending}
+      saving={save.isPending || pic.pending}
       submitLabel={record ? 'ذخیره' : 'ثبت مشتری'}
       general={f.general}
       width={560}
     >
+      <PhotoPicker
+        name={name}
+        id={record?.id}
+        current={record ? photoUrl('customer', record.id, record.photo) : undefined}
+        change={photo}
+        onChange={setPhoto}
+      />
       <div className={twoCols}>
         <Field label="نام مشتری" required error={f.errors.name}>
           <TextInput
@@ -319,7 +330,7 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
           onChange={(e) => setPhone(e.target.value)}
         />
       </Field>
-      <Field label="یادداشت" optional error={f.errors.note}>
+      <Field label="توضیحات" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormDialog>
@@ -331,6 +342,8 @@ export function SupplierForm({ record, onClose }: { record?: Supplier | null; on
   const f = useErrors();
   const [name, setName] = useState(record?.name ?? '');
   const [note, setNote] = useState(record?.note ?? '');
+  const [photo, setPhoto] = useState<PhotoChange>(null);
+  const pic = useApplyPhoto('supplier');
 
   function submit() {
     const input = { name, note };
@@ -338,7 +351,8 @@ export function SupplierForm({ record, onClose }: { record?: Supplier | null; on
     save.mutate(
       { id: record?.id, input },
       {
-        onSuccess: () => {
+        onSuccess: async (res) => {
+          await pic.apply(res.supplier.id, photo);
           toast({ message: record ? 'فروشنده ویرایش شد' : 'فروشنده ثبت شد' });
           onClose();
         },
@@ -352,15 +366,22 @@ export function SupplierForm({ record, onClose }: { record?: Supplier | null; on
       title={record ? 'ویرایش فروشنده' : 'فروشندهٔ جدید'}
       onClose={onClose}
       onSubmit={submit}
-      saving={save.isPending}
+      saving={save.isPending || pic.pending}
       submitLabel={record ? 'ذخیره' : 'ثبت فروشنده'}
       general={f.general}
       width={520}
     >
+      <PhotoPicker
+        name={name}
+        id={record?.id}
+        current={record ? photoUrl('supplier', record.id, record.photo) : undefined}
+        change={photo}
+        onChange={setPhoto}
+      />
       <Field label="نام فروشنده یا دریافت‌کننده" required error={f.errors.name}>
         <TextInput value={name} invalid={!!f.errors.name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="یادداشت" optional error={f.errors.note}>
+      <Field label="توضیحات" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormDialog>

@@ -130,6 +130,8 @@ Money records are saved as a whole (PATCH takes the full input, same schema as P
 per customer (`seq`). Receipts («رسید»): JPEG/PNG/WebP/PDF up to 10 MB, 20 per record, stored as BLOBs in
 SQLite, type sniffed from the bytes, following the permissions of the record's section. Each has an optional note (`attachments.note`, sent with the upload, edited by `PATCH /api/attachments/:id` within the edit window, logged); a record's form shows its receipts first, as a gallery, when it has any.
 
+Profile pictures (`photos` table, `routes/photos.ts`, `<PhotoPicker>`): one per user, customer and supplier, JPEG/PNG/WebP up to 2 MB (the client shrinks it first), replaced in place and really removed. Seen by whoever may see the person (any signed-in user for users), changed by whoever may edit them; everyone changes their own; a hidden technical manager's is 404 to others. Lists carry a `photo` version used in the URL (`photoUrl`), so a new picture is never a cached one. Users, customers and suppliers each have «توضیحات» (`note`).
+
 Comments («کامنت», `comments` table, `routes/comments.ts`): anyone who may _see_ a deposit, havaleh, invoice or payout may comment on it — past the edit window and on a locked form too, since a comment changes nothing in the books. Only the author deletes their own (soft delete; trigger refuses DELETE). Logged (`comment`), counted in the lists (`commentCount`), and a technical manager's are named «مدیر سیستم» to others.
 
 ## Statements

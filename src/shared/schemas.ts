@@ -65,11 +65,24 @@ export const userSettingsPatch = z
 
 export const profilePatch = z.object({ name: requiredText(80) });
 
-export const userInput = z.object({ name: requiredText(80), username, password, roleId: id });
+export const userInput = z.object({
+  name: requiredText(80),
+  username,
+  password,
+  roleId: id,
+  note: optionalText(500),
+});
 export type UserInput = z.input<typeof userInput>;
 
 export const userPatch = z
-  .object({ name: requiredText(80), username, password, roleId: id, disabled: z.boolean() })
+  .object({
+    name: requiredText(80),
+    username,
+    password,
+    roleId: id,
+    note: optionalText(500),
+    disabled: z.boolean(),
+  })
   .partial();
 export type UserPatch = z.input<typeof userPatch>;
 

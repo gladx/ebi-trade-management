@@ -16,6 +16,7 @@ import {
 import { roleInput, userInput, userPatch } from '../../shared/schemas';
 import { toLatinDigits } from '../../shared/text';
 import { Page } from '../app/Shell';
+import { type PhotoChange, PhotoPicker, photoUrl, useApplyPhoto } from '../components/PhotoPicker';
 import { type Column, DataTable, Panel } from '../components/table';
 import { errorMessage } from '../lib/api';
 import { apiFieldErrors, zodErrors } from '../lib/forms';
@@ -24,8 +25,8 @@ import { useDeleteRole, useRoles, useSaveRole, useSaveUser, useUsers } from '../
 import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
-import { Badge, Banner, ErrorState, Skeleton } from '../ui/display';
-import { Field, Segmented, Select, Switch, TextInput } from '../ui/form';
+import { Avatar, Badge, Banner, ErrorState, Skeleton } from '../ui/display';
+import { Field, Segmented, Select, Switch, Textarea, TextInput } from '../ui/form';
 import { Icon } from '../ui/Icon';
 import { ConfirmDialog, Dialog } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
@@ -47,12 +48,15 @@ function UserForm({
   const [username, setUsername] = useState(record?.username ?? '');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState(record ? String(record.roleId) : '');
+  const [note, setNote] = useState(record?.note ?? '');
+  const [photo, setPhoto] = useState<PhotoChange>(null);
+  const pic = useApplyPhoto('user');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<string | null>(null);
   const self = record?.id === me.id;
 
   function submit() {
-    const base = { name, username, roleId: Number(roleId) || undefined };
+    const base = { name, username, note, roleId: Number(roleId) || undefined };
     const input = record ? { ...base, ...(password ? { password } : {}) } : { ...base, password };
     const parsed = (record ? userPatch : userInput).safeParse(input);
     setGeneral(null);
@@ -61,7 +65,8 @@ function UserForm({
     save.mutate(
       { id: record?.id, input: input as Parameters<typeof save.mutate>[0]['input'] },
       {
-        onSuccess: () => {
+        onSuccess: async (res) => {
+          await pic.apply(res.user.id, photo);
           toast({ message: record ? 'کاربر ویرایش شد' : 'کاربر ساخته شد' });
           onClose();
         },
@@ -82,7 +87,7 @@ function UserForm({
       width={560}
       footer={
         <>
-          <Button loading={save.isPending} onClick={submit}>
+          <Button loading={save.isPending || pic.pending} onClick={submit}>
             {record ? 'ذخیره' : 'ساخت کاربر'}
           </Button>
           <Button variant="ghost" onClick={onClose}>
@@ -92,6 +97,13 @@ function UserForm({
       }
     >
       {general && <Banner tone="neg">{general}</Banner>}
+      <PhotoPicker
+        name={name}
+        id={record?.id}
+        current={record ? photoUrl('user', record.id, record.photo) : undefined}
+        change={photo}
+        onChange={setPhoto}
+      />
       <Field label="نام و نام خانوادگی" required error={errors.name}>
         <TextInput value={name} invalid={!!errors.name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -130,6 +142,9 @@ function UserForm({
           invalid={!!errors.password}
           onChange={(e) => setPassword(e.target.value)}
         />
+      </Field>
+      <Field label="توضیحات" optional error={errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <Field
         label="نقش"
@@ -367,6 +382,7 @@ export function UsersPage() {
       mobile: 'title',
       cell: (u) => (
         <span className="flex items-center gap-2">
+          <Avatar name={u.name} id={u.id} src={photoUrl('user', u.id, u.photo)} size="sm" />
           <span className="font-semibold">{u.name}</span>
           {u.id === me.id && (
             <Badge kind="info" icon={false}>
@@ -393,6 +409,12 @@ export function UsersPage() {
       ),
     },
     { key: 'role', header: 'نقش', mobile: 'side', cell: (u) => u.roleName },
+    {
+      key: 'note',
+      header: 'توضیحات',
+      icon: 'note',
+      cell: (u) => u.note && <span className="block max-w-[260px] truncate text-muted">{u.note}</span>,
+    },
     {
       key: 'last',
       header: 'آخرین ورود',

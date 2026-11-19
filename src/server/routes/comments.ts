@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Comment } from '../../shared/api-types';
 import { ATTACHMENT_ENTITY_LABELS } from '../../shared/copy';
@@ -15,7 +15,7 @@ import {
   requirePermission,
   type Router,
 } from '../http';
-import { recorderName } from '../repo';
+import { photoVersion, recorderName } from '../repo';
 import { owner, parseEntity, SECTION_OF } from './attachments';
 
 /*
@@ -30,6 +30,8 @@ const cols = {
   entityId: comments.entityId,
   userId: comments.userId,
   userName: recorderName,
+  userPhoto: photoVersion('user', comments.userId),
+  userSystem: sql<number>`(select sr.system from roles sr where sr.id = ${users.roleId})`,
   body: comments.body,
   createdAt: comments.createdAt,
 };
@@ -42,8 +44,10 @@ function list(db: Conn, ctx: AuthedCtx, where: Parameters<typeof and>[0]): Comme
     .where(and(where, isNull(comments.deletedAt)))
     .orderBy(asc(comments.id))
     .all()
-    .map((c) => ({
+    .map(({ userSystem, ...c }) => ({
       ...c,
+      // A hidden technical manager shows no picture to others.
+      userPhoto: userSystem && !ctx.user.role.system ? null : c.userPhoto,
       // The technical manager sees their own name; everyone else sees the role.
       userName: ctx.user.role.system && c.userId === ctx.user.id ? ctx.user.name : (c.userName ?? '—'),
       mine: c.userId === ctx.user.id,

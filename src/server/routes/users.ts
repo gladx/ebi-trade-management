@@ -25,7 +25,7 @@ import {
   requireSystem,
   type Router,
 } from '../http';
-import { nowIso } from '../repo';
+import { nowIso, photoVersion } from '../repo';
 
 /*
  * Who manages whom.
@@ -46,6 +46,8 @@ const userCols = {
   roleId: users.roleId,
   roleName: roles.name,
   system: roles.system,
+  note: users.note,
+  photo: photoVersion('user', users.id),
   disabledAt: users.disabledAt,
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt,
@@ -79,7 +81,7 @@ function roleItem(db: Conn, id: number): Role {
 }
 
 /** Whether the signed-in user may hold a user of this role in their hands: see it, change it, give it. */
-function manages(ctx: AuthedCtx, role: RoleRow): boolean {
+export function manages(ctx: AuthedCtx, role: RoleRow): boolean {
   if (ctx.user.role.system) return true;
   return !role.system && withinPermissions(rolePermissions(role), ctx.user.permissions);
 }
@@ -152,6 +154,7 @@ export function registerUserRoutes(r: Router) {
           username: input.username,
           passwordHash,
           roleId: role.id,
+          note: input.note,
           settings: DEFAULT_SETTINGS,
         })
         .returning({ id: users.id })
@@ -207,6 +210,7 @@ export function registerUserRoutes(r: Router) {
         .set({
           ...(patch.name === undefined ? {} : { name: patch.name }),
           ...(patch.username === undefined ? {} : { username: patch.username }),
+          ...(patch.note === undefined ? {} : { note: patch.note }),
           ...(passwordHash === undefined ? {} : { passwordHash }),
           roleId: role.id,
           ...(disabling ? { disabledAt: nowIso() } : enabling ? { disabledAt: null } : {}),
@@ -218,6 +222,7 @@ export function registerUserRoutes(r: Router) {
         name: ['نام'],
         username: ['نام کاربری'],
         roleName: ['نقش'],
+        note: ['توضیحات'],
       });
       if (changes.length) {
         logActivity(tx, ctx, {

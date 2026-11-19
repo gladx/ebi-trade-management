@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
-import type { Customer } from '../../shared/api-types';
+import { type Customer, photoUrl } from '../../shared/api-types';
 import { balanceRows } from '../../shared/balance';
 import { balanceWord } from '../../shared/copy';
 import { BASE_CURRENCY, currencyInfo, currencyLabel } from '../../shared/currencies';
@@ -20,7 +20,7 @@ import { useCustomer, useCustomers, useSaveCustomer } from '../lib/queries';
 import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
-import { Badge, ErrorState, FilterChip, Skeleton } from '../ui/display';
+import { Avatar, Badge, ErrorState, FilterChip, Skeleton } from '../ui/display';
 import { Segmented, TextInput } from '../ui/form';
 import { Icon } from '../ui/Icon';
 import { ConfirmDialog, Menu } from '../ui/overlay';
@@ -57,6 +57,7 @@ export function CustomersPage() {
       mobile: 'title',
       cell: (c) => (
         <span className="flex items-center gap-2">
+          <Avatar name={c.name} id={c.id} src={photoUrl('customer', c.id, c.photo)} size="sm" />
           <span className="font-semibold">{c.name}</span>
           {c.disabledAt && <Badge kind="disabled" />}
         </span>
@@ -203,7 +204,17 @@ export function CustomerPage() {
 
   return (
     <Page
-      title={customer.name}
+      title={
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Avatar
+            name={customer.name}
+            id={customer.id}
+            src={photoUrl('customer', customer.id, customer.photo)}
+            size="md"
+          />
+          <span className="truncate">{customer.name}</span>
+        </span>
+      }
       back="/customers"
       subtitle={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -1,7 +1,22 @@
 import { sql } from 'drizzle-orm';
-import { blob, check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  blob,
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
-import type { ActivityAction, ActivityEntity, AttachmentEntity, FieldChange } from '../../shared/api-types';
+import type {
+  ActivityAction,
+  ActivityEntity,
+  AttachmentEntity,
+  FieldChange,
+  PhotoEntity,
+} from '../../shared/api-types';
 import type { FixedSide, HavalehStatus } from '../../shared/balance';
 import type { UserSettings } from '../../shared/format';
 import type { Permissions } from '../../shared/permissions';
@@ -35,6 +50,8 @@ export const users = sqliteTable(
       .notNull()
       .references(() => roles.id),
     settings: text({ mode: 'json' }).$type<UserSettings>().notNull(),
+    /** «توضیحات» about the user, for those who manage users. */
+    note: text(),
     disabledAt: text('disabled_at'),
     lastLoginAt: text('last_login_at'),
     createdAt: text('created_at').notNull().default(now),
@@ -268,6 +285,20 @@ export const comments = sqliteTable(
     deletedAt: text('deleted_at'),
   },
   (t) => [index('comments_entity_idx').on(t.entity, t.entityId)],
+);
+
+/** Profile pictures of users, customers and suppliers: one per person, replaced in place. */
+export const photos = sqliteTable(
+  'photos',
+  {
+    entity: text().$type<PhotoEntity>().notNull(),
+    entityId: integer('entity_id').notNull(),
+    mime: text().notNull(),
+    data: blob({ mode: 'buffer' }).notNull(),
+    /** Also the photo's version in its URL, so a new one is never served from a cache. */
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.entity, t.entityId] })],
 );
 
 /** Statements that were issued: the period and declared total, so they can be opened again. */

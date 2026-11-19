@@ -13,6 +13,7 @@ import {
 } from '../../shared/statement-settings';
 import { normalizeSearch } from '../../shared/text';
 import { Page } from '../app/Shell';
+import { PhotoPicker, photoUrl } from '../components/PhotoPicker';
 import { CurrencyFlag } from '../components/pickers';
 import { Panel } from '../components/table';
 import { errorMessage } from '../lib/api';
@@ -20,6 +21,7 @@ import { apiFieldErrors } from '../lib/forms';
 import { useAuthedMe, useCan } from '../lib/me';
 import {
   useChangePassword,
+  useSetPhoto,
   useUpdateOrg,
   useUpdateProfile,
   useUpdateSettings,
@@ -35,8 +37,27 @@ function Profile() {
   const me = useAuthedMe();
   const save = useUpdateProfile();
   const [name, setName] = useState(me.name);
+  const setPhoto = useSetPhoto('user');
   return (
     <Panel title="حساب کاربری">
+      {/* One's own picture is saved as soon as it is chosen. */}
+      <PhotoPicker
+        name={me.name}
+        id={me.id}
+        current={photoUrl('user', me.id, me.photo)}
+        change={null}
+        disabled={setPhoto.isPending}
+        onChange={(change) =>
+          change &&
+          setPhoto.mutate(
+            { id: me.id, file: change === 'remove' ? null : change },
+            {
+              onSuccess: () => toast({ message: change === 'remove' ? 'عکس حذف شد' : 'عکس ذخیره شد' }),
+              onError: (err) => toastError(errorMessage(err)),
+            },
+          )
+        }
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="نام نمایشی">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} />

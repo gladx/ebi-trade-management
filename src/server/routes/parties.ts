@@ -7,26 +7,32 @@ import { diffFields, logActivity } from '../activity';
 import type { Conn } from '../db';
 import { type CustomerRow, customers, type SupplierRow, suppliers } from '../db/schema';
 import { invalid, paramId, parseBody, type Router } from '../http';
-import { customerBalances, getCustomer, getSupplier, nowIso } from '../repo';
+import { customerBalances, getCustomer, getSupplier, nowIso, photoVersions } from '../repo';
 
 const searchText = (c: { code: string; name: string; phone: string | null }) =>
   normalizeSearch([c.code, c.name, c.phone ?? ''].join(' '));
 
-const customerOf = (row: CustomerRow, balances: Customer['balances'] = {}): Customer => ({
+const customerOf = (
+  row: CustomerRow,
+  balances: Customer['balances'] = {},
+  photo: string | null = null,
+): Customer => ({
   id: row.id,
   code: row.code,
   name: row.name,
   phone: row.phone,
   note: row.note,
+  photo,
   disabledAt: row.disabledAt,
   createdAt: row.createdAt,
   balances,
 });
 
-const supplierOf = (row: SupplierRow): Supplier => ({
+const supplierOf = (row: SupplierRow, photo: string | null = null): Supplier => ({
   id: row.id,
   name: row.name,
   note: row.note,
+  photo,
   disabledAt: row.disabledAt,
   createdAt: row.createdAt,
 });
@@ -39,19 +45,27 @@ function assertCodeFree(db: Conn, code: string, exceptId?: number) {
 export function registerPartyRoutes(r: Router) {
   /** Names for the pickers in every form, whatever the user's role. */
   r.authed('GET', '/api/lookup', (ctx) => {
+    const cPhotos = photoVersions(ctx.db, 'customer');
+    const sPhotos = photoVersions(ctx.db, 'supplier');
     const lookup: Lookup = {
       customers: ctx.db
         .select()
         .from(customers)
         .orderBy(asc(customers.name))
         .all()
-        .map((c) => ({ id: c.id, code: c.code, name: c.name, disabled: !!c.disabledAt })),
+        .map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          disabled: !!c.disabledAt,
+          photo: cPhotos.get(c.id) ?? null,
+        })),
       suppliers: ctx.db
         .select()
         .from(suppliers)
         .orderBy(asc(suppliers.name))
         .all()
-        .map((s) => ({ id: s.id, name: s.name, disabled: !!s.disabledAt })),
+        .map((s) => ({ id: s.id, name: s.name, disabled: !!s.disabledAt, photo: sPhotos.get(s.id) ?? null })),
     };
     return lookup;
   });
@@ -60,13 +74,20 @@ export function registerPartyRoutes(r: Router) {
 
   r.guarded('GET', '/api/customers', 'customers', 'view', (ctx) => {
     const balances = customerBalances(ctx.db);
+    const pics = photoVersions(ctx.db, 'customer');
     const rows = ctx.db.select().from(customers).orderBy(asc(customers.name)).all();
-    return { customers: rows.map((row) => customerOf(row, balances.get(row.id))) };
+    return { customers: rows.map((row) => customerOf(row, balances.get(row.id), pics.get(row.id))) };
   });
 
   r.guarded('GET', '/api/customers/:id', 'customers', 'view', (ctx) => {
     const row = getCustomer(ctx.db, paramId(ctx));
-    return { customer: customerOf(row, customerBalances(ctx.db, { customerId: row.id }).get(row.id)) };
+    return {
+      customer: customerOf(
+        row,
+        customerBalances(ctx.db, { customerId: row.id }).get(row.id),
+        photoVersions(ctx.db, 'customer').get(row.id),
+      ),
+    };
   });
 
   r.guarded('POST', '/api/customers', 'customers', 'edit', async (ctx) => {
@@ -113,7 +134,7 @@ export function registerPartyRoutes(r: Router) {
         code: ['کد'],
         name: ['نام'],
         phone: ['تلفن'],
-        note: ['یادداشت'],
+        note: ['توضیحات'],
       });
       if (changes.length) {
         logActivity(tx, ctx, {
@@ -134,13 +155,27 @@ export function registerPartyRoutes(r: Router) {
       }
       return row;
     });
-    return { customer: customerOf(after, customerBalances(ctx.db, { customerId: id }).get(id)) };
+    return {
+      customer: customerOf(
+        after,
+        customerBalances(ctx.db, { customerId: id }).get(id),
+        photoVersions(ctx.db, 'customer').get(id),
+      ),
+    };
   });
 
   /* ------------------------------------------------------------ suppliers */
 
   r.guarded('GET', '/api/suppliers', 'suppliers', 'view', (ctx) => ({
-    suppliers: ctx.db.select().from(suppliers).orderBy(asc(suppliers.name)).all().map(supplierOf),
+    suppliers: (() => {
+      const pics = photoVersions(ctx.db, 'supplier');
+      return ctx.db
+        .select()
+        .from(suppliers)
+        .orderBy(asc(suppliers.name))
+        .all()
+        .map((row) => supplierOf(row, pics.get(row.id)));
+    })(),
   }));
 
   r.guarded('POST', '/api/suppliers', 'suppliers', 'edit', async (ctx) => {
@@ -179,7 +214,7 @@ export function registerPartyRoutes(r: Router) {
         .where(eq(suppliers.id, id))
         .returning()
         .get();
-      const changes = diffFields(before, row, { name: ['نام'], note: ['یادداشت'] });
+      const changes = diffFields(before, row, { name: ['نام'], note: ['توضیحات'] });
       if (changes.length) {
         logActivity(tx, ctx, {
           action: 'update',
@@ -199,6 +234,6 @@ export function registerPartyRoutes(r: Router) {
       }
       return row;
     });
-    return { supplier: supplierOf(after) };
+    return { supplier: supplierOf(after, photoVersions(ctx.db, 'supplier').get(id)) };
   });
 }
