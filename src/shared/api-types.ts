@@ -206,6 +206,7 @@ export type Attachment = {
   name: string;
   mime: string;
   size: number;
+  note: string | null;
   createdAt: string;
 };
 

@@ -244,6 +244,8 @@ export const attachments = sqliteTable(
     mime: text().notNull(),
     size: integer().notNull(),
     data: blob({ mode: 'buffer' }).notNull(),
+    /** What the receipt is («فیش بانک ملت»), shown under it. */
+    note: text(),
     createdBy: integer('created_by').references(() => users.id),
     createdAt: text('created_at').notNull().default(now),
     deletedAt: text('deleted_at'),

@@ -10,11 +10,19 @@ import {
 } from '../../shared/attachments';
 import { ATTACHMENT_ENTITY_LABELS } from '../../shared/copy';
 import type { Section } from '../../shared/permissions';
-import { attachmentEntity } from '../../shared/schemas';
+import { attachmentEntity, attachmentPatch } from '../../shared/schemas';
 import { logActivity } from '../activity';
 import type { Conn } from '../db';
 import { attachments, deposits, havalehs, invoices, payouts } from '../db/schema';
-import { ApiError, notFound, paramId, requireEditWindow, requirePermission, type Router } from '../http';
+import {
+  ApiError,
+  notFound,
+  paramId,
+  parseBody,
+  requireEditWindow,
+  requirePermission,
+  type Router,
+} from '../http';
 import { nowIso } from '../repo';
 
 /** A record's receipts follow the permissions of the section the record is in. */
@@ -36,6 +44,7 @@ const cols = {
   name: attachments.name,
   mime: attachments.mime,
   size: attachments.size,
+  note: attachments.note,
   createdAt: attachments.createdAt,
 };
 
@@ -112,6 +121,8 @@ export function registerAttachmentRoutes(r: Router) {
       throw bad(ATTACHMENT_MSG.empty);
     }
     const files = form.getAll('file').filter((f): f is File => f instanceof Blob);
+    // One note for what is sent together (the client sends one file per request).
+    const note = attachmentPatch.parse({ note: form.get('note') ?? null }).note;
     if (files.length === 0) throw bad(ATTACHMENT_MSG.empty);
     const uploads: { data: Uint8Array; mime: AttachmentMime; name: string }[] = [];
     for (const f of files) {
@@ -144,6 +155,7 @@ export function registerAttachmentRoutes(r: Router) {
             entityId: record.id,
             name: u.name,
             mime: u.mime,
+            note,
             size: u.data.byteLength,
             data: Buffer.from(u.data),
             createdBy: ctx.user.id,
@@ -174,6 +186,29 @@ export function registerAttachmentRoutes(r: Router) {
         'x-content-type-options': 'nosniff',
       },
     });
+  });
+
+  /** A receipt's note; like adding or removing it, only while its record may still be changed. */
+  r.authed('PATCH', '/api/attachments/:id', async (ctx) => {
+    const a = liveAttachment(ctx.db, paramId(ctx));
+    requirePermission(ctx, SECTION_OF[a.entity], 'edit');
+    requireEditWindow(ctx, owner(ctx.db, a.entity, a.entityId).createdAt);
+    const { note } = await parseBody(ctx, attachmentPatch);
+    if (note !== a.note) {
+      ctx.db.transaction((tx) => {
+        tx.update(attachments).set({ note }).where(eq(attachments.id, a.id)).run();
+        logActivity(tx, ctx, {
+          action: 'update',
+          entity: a.entity,
+          entityId: a.entityId,
+          summary: `یادداشت رسید «${a.name}» از ${ATTACHMENT_ENTITY_LABELS[a.entity]} ویرایش شد.`,
+          changes: [{ label: 'یادداشت رسید', from: a.note || '—', to: note || '—' }],
+        });
+      });
+    }
+    return {
+      attachment: ctx.db.select(cols).from(attachments).where(eq(attachments.id, a.id)).get() as Attachment,
+    };
   });
 
   r.authed('DELETE', '/api/attachments/:id', (ctx) => {

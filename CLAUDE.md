@@ -126,9 +126,9 @@ A new write route must log; an edit that changes nothing logs nothing.
 Customers, suppliers and users are disabled, never deleted. Deposits, havalehs, invoices, payouts and
 receipts are **soft-deleted only** (`deleted_at`; triggers refuse DELETE); restore brings them back.
 A disabled customer or supplier takes no new records, but existing ones can be edited and statements issued.
-Money records are saved as a whole (PATCH takes the full input, same schema as POST). Havalehs are numbered
+Money records are saved as a whole (PATCH takes the full input, same schema as POST). A record keeps the customer it was recorded for (owner decision): an edit that changes it answers 409 `CUSTOMER_FIXED`, and the forms show the customer as a fixed line. Havalehs are numbered
 per customer (`seq`). Receipts («رسید»): JPEG/PNG/WebP/PDF up to 10 MB, 20 per record, stored as BLOBs in
-SQLite, type sniffed from the bytes, following the permissions of the record's section.
+SQLite, type sniffed from the bytes, following the permissions of the record's section. Each has an optional note (`attachments.note`, sent with the upload, edited by `PATCH /api/attachments/:id` within the edit window, logged); a record's form shows its receipts first, as a gallery, when it has any.
 
 ## Statements
 

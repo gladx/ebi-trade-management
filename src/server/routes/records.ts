@@ -11,6 +11,14 @@ import { customers, deposits, havalehs, users } from '../db/schema';
 import { ApiError, notFound, paramId, parseBody, parseQuery, requireEditWindow, type Router } from '../http';
 import { activeCustomer, attachmentCount, nowIso, recorderName } from '../repo';
 
+/** A record stays with the customer it was recorded for (owner decision); to move it, delete and record again. */
+const customerFixed = () =>
+  new ApiError(
+    409,
+    'CUSTOMER_FIXED',
+    'مشتری رکورد ثبت‌شده قابل تغییر نیست؛ آن را حذف و برای مشتری دیگر ثبت کنید.',
+  );
+
 const deletedFirst = () =>
   new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
 
@@ -193,7 +201,7 @@ export function registerRecordRoutes(r: Router) {
     const before = getDeposit(ctx.db, id);
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
-    if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
+    if (input.customerId !== before.customerId) throw customerFixed();
     const deposit = ctx.db.transaction((tx) => {
       tx.update(deposits)
         .set({ ...input, updatedAt: nowIso() })
@@ -327,14 +335,11 @@ export function registerRecordRoutes(r: Router) {
     const before = getHavaleh(ctx.db, id);
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
-    const moved = input.customerId !== before.customerId;
-    if (moved) activeCustomer(ctx.db, input.customerId);
+    if (input.customerId !== before.customerId) throw customerFixed();
     const havaleh = ctx.db.transaction((tx) => {
       tx.update(havalehs)
         .set({
           ...input,
-          // A havaleh moved to another customer takes that customer's next number.
-          ...(moved ? { seq: nextSeq(tx, input.customerId) } : {}),
           updatedAt: nowIso(),
         })
         .where(eq(havalehs.id, id))

@@ -18,6 +18,14 @@ import {
 } from '../http';
 import { activeCustomer, activeSupplier, attachmentCount, nowIso, recorderName } from '../repo';
 
+/** A record stays with the customer it was recorded for (owner decision); to move it, delete and record again. */
+const customerFixed = () =>
+  new ApiError(
+    409,
+    'CUSTOMER_FIXED',
+    'مشتری رکورد ثبت‌شده قابل تغییر نیست؛ آن را حذف و برای مشتری دیگر ثبت کنید.',
+  );
+
 const deletedFirst = () =>
   new ApiError(409, 'RECORD_DELETED', 'این رکورد حذف شده است؛ ابتدا آن را بازیابی کنید.');
 
@@ -242,7 +250,7 @@ export function registerInvoiceRoutes(r: Router) {
     const before = getInvoice(ctx.db, id);
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
-    if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
+    if (input.customerId !== before.customerId) throw customerFixed();
     if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
     const rebinds =
       input.customerId !== before.customerId ||
@@ -397,7 +405,7 @@ export function registerInvoiceRoutes(r: Router) {
     const before = getPayout(ctx.db, id);
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
-    if (input.customerId !== before.customerId) activeCustomer(ctx.db, input.customerId);
+    if (input.customerId !== before.customerId) throw customerFixed();
     if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
     checkInvoice(ctx.db, input);
     const payout = ctx.db.transaction((tx) => {

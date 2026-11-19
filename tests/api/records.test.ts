@@ -424,3 +424,51 @@ describe('the activity log', () => {
     expect(log[0]!.changes?.map((ch) => ch.label)).toEqual(['نام سازمان', 'ارزهای فعال']);
   });
 });
+
+describe('receipt notes', () => {
+  const t = startTestServer();
+
+  test('a receipt takes a note on upload, which is edited later and logged', async () => {
+    const c = await admin(t);
+    const customer = (await c.post('/api/customers', { code: 'N1', name: 'مشتری یادداشت' })).data.customer;
+    const dep = (
+      await c.post('/api/deposits', { customerId: customer.id, occurredOn: today, amountMinor: rials(5) })
+    ).data.deposit;
+    const form = upload('slip.png', PNG);
+    form.append('note', 'فیش بانک ملت');
+    const made = (await c.post(`/api/attachments/deposit/${dep.id}`, form)).data.attachments[0];
+    expect(made.note).toBe('فیش بانک ملت');
+
+    const edited = await c.patch(`/api/attachments/${made.id}`, { note: 'فیش ملت، شعبهٔ مرکزی' });
+    expect(edited.data.attachment.note).toBe('فیش ملت، شعبهٔ مرکزی');
+    const cleared = await c.patch(`/api/attachments/${made.id}`, { note: '' });
+    expect(cleared.data.attachment.note).toBeNull();
+
+    const viewer = await member(t, { deposits: 'view' });
+    expect((await viewer.patch(`/api/attachments/${made.id}`, { note: 'x' })).status).toBe(403);
+
+    const log = t.db
+      .select()
+      .from(activityLog)
+      .where(and(eq(activityLog.entity, 'deposit'), eq(activityLog.entityId, dep.id)))
+      .all()
+      .filter((l) => l.action === 'update');
+    expect(log.map((l) => l.changes?.[0]?.label)).toEqual(['یادداشت رسید', 'یادداشت رسید']);
+  });
+});
+
+describe('a record keeps its customer', () => {
+  const t = startTestServer();
+
+  test('editing cannot move a record to another customer', async () => {
+    const c = await admin(t);
+    const a = (await c.post('/api/customers', { code: 'F1', name: 'اول' })).data.customer;
+    const b = (await c.post('/api/customers', { code: 'F2', name: 'دوم' })).data.customer;
+    const body = { customerId: a.id, occurredOn: today, amountMinor: rials(10) };
+    const dep = (await c.post('/api/deposits', body)).data.deposit;
+    const moved = await c.patch(`/api/deposits/${dep.id}`, { ...body, customerId: b.id });
+    expect(moved.status).toBe(409);
+    expect(moved.data.error.code).toBe('CUSTOMER_FIXED');
+    expect((await c.patch(`/api/deposits/${dep.id}`, { ...body, amountMinor: rials(20) })).status).toBe(200);
+  });
+});

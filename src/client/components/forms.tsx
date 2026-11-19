@@ -12,7 +12,7 @@ import type {
 } from '../../shared/api-types';
 import { type FixedSide, havalehCounterpart, type HavalehStatus } from '../../shared/balance';
 import { BASE_CURRENCY, currencyLabel, currencyName } from '../../shared/currencies';
-import { formatMoney, todayISO } from '../../shared/format';
+import { applyDigits, formatMoney, todayISO } from '../../shared/format';
 import { isPastEditWindow, type Section } from '../../shared/permissions';
 import {
   customerInput,
@@ -38,9 +38,10 @@ import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { Banner } from '../ui/display';
 import { Field, Segmented, Textarea, TextInput } from '../ui/form';
+import { Icon } from '../ui/Icon';
 import { Dialog } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
-import { Attachments, PendingFiles } from './Attachments';
+import { Attachments, type PendingFile, PendingFiles } from './Attachments';
 import { AmountInput, CurrencyPicker, DatePicker, type Option, OptionPicker, useAmountText } from './pickers';
 
 type Errors = Record<string, string>;
@@ -81,6 +82,7 @@ function FormDialog({
   general,
   locked,
   receipts,
+  receiptsFirst,
   children,
   width,
 }: {
@@ -95,6 +97,8 @@ function FormDialog({
   locked?: string | null;
   /** The record's receipts: under the fields, and still openable when the form is locked. */
   receipts?: ReactNode;
+  /** The record has receipts: show them first, as a gallery above the fields. */
+  receiptsFirst?: boolean;
   children: ReactNode;
   width?: number;
 }) {
@@ -134,10 +138,11 @@ function FormDialog({
             {locked}
           </Banner>
         )}
+        {receiptsFirst && receipts}
         <fieldset disabled={!!locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           {children}
         </fieldset>
-        {receipts}
+        {!receiptsFirst && receipts}
       </form>
     </Dialog>
   );
@@ -152,6 +157,21 @@ function useLock(section: Section, record: { createdAt: string } | null | undefi
     return `مهلت ${role.editWindowDays} روزهٔ نقش «${role.name}» برای تغییر این رکورد گذشته است.`;
   }
   return null;
+}
+
+/** The customer of a record being edited, or fixed by the page it was opened from: shown, not picked. */
+function CustomerLine({ id }: { id: number | null }) {
+  const lookup = useLookup();
+  const s = useSettings();
+  const c = lookup.data?.customers.find((x) => x.id === id);
+  return (
+    <div className="flex items-center gap-2 rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-[14px]">
+      <Icon name="user" size="s" className="text-muted" />
+      <span className="text-muted">مشتری:</span>
+      <b className="min-w-0 truncate">{c?.name ?? '…'}</b>
+      {c && <span className="ms-auto flex-none text-c text-muted">کد {applyDigits(c.code, s)}</span>}
+    </div>
+  );
 }
 
 const twoCols = 'grid grid-cols-1 gap-4 sm:grid-cols-2';
@@ -184,8 +204,8 @@ function Receipts({
   entity: AttachmentEntity;
   recordId: number | undefined;
   canEdit: boolean;
-  files: File[];
-  onFiles: (files: File[]) => void;
+  files: PendingFile[];
+  onFiles: (files: PendingFile[]) => void;
 }) {
   return recordId ? (
     <Attachments entity={entity} entityId={recordId} canEdit={canEdit} />
@@ -205,7 +225,7 @@ function useSaveWithReceipts<K extends RecordKind>(kind: K, entity: AttachmentEn
         id,
         input,
         files,
-      }: { id?: number; input: Parameters<typeof save.mutateAsync>[0]['input']; files: File[] },
+      }: { id?: number; input: Parameters<typeof save.mutateAsync>[0]['input']; files: PendingFile[] },
       done: () => void,
       fail: (err: unknown) => void,
     ) => {
@@ -367,7 +387,7 @@ export function DepositForm({
   );
   const [trackingCode, setTrackingCode] = useState(record?.trackingCode ?? '');
   const [note, setNote] = useState(record?.note ?? '');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<PendingFile[]>([]);
 
   function submit(next: boolean) {
     const input = {
@@ -410,22 +430,27 @@ export function DepositForm({
       }
       general={f.general}
       locked={locked}
+      receiptsFirst={!!record?.attachmentCount}
       receipts={
         <Receipts entity="deposit" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
     >
-      <Field label="مشتری" required error={f.errors.customerId}>
-        <OptionPicker
-          options={customers}
-          value={customer}
-          onChange={setCustomer}
-          disabled={!!customerId && !record}
-          invalid={!!f.errors.customerId}
-          placeholder="انتخاب مشتری…"
-          searchPlaceholder="نام یا کد مشتری"
-          icon="user"
-        />
-      </Field>
+      {record || customerId ? (
+        <CustomerLine id={customer} />
+      ) : (
+        <Field label="مشتری" required error={f.errors.customerId}>
+          <OptionPicker
+            options={customers}
+            value={customer}
+            onChange={setCustomer}
+            disabled={!!customerId && !record}
+            invalid={!!f.errors.customerId}
+            placeholder="انتخاب مشتری…"
+            searchPlaceholder="نام یا کد مشتری"
+            icon="user"
+          />
+        </Field>
+      )}
       <div className={twoCols}>
         <Field label="تاریخ واریز" required error={f.errors.occurredOn}>
           <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
@@ -495,7 +520,7 @@ export function HavalehForm({
   const [rate, setRate] = useState(amounts.toText(record?.rateRials, BASE_CURRENCY));
   const [base, setBase] = useState(amounts.toText(record?.baseAmountMinor, BASE_CURRENCY));
   const [note, setNote] = useState(record?.note ?? '');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<PendingFile[]>([]);
   /** The derived side was typed over: stop recomputing it. An existing record keeps what was saved. */
   const [manual, setManual] = useState(!!record);
 
@@ -609,22 +634,27 @@ export function HavalehForm({
       submitLabel={record ? 'ذخیره' : status === 'closed' ? 'ثبت و بستن حواله' : 'ثبت حوالهٔ باز'}
       general={f.general}
       locked={locked}
+      receiptsFirst={!!record?.attachmentCount}
       receipts={
         <Receipts entity="havaleh" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
     >
-      <Field label="مشتری" required error={f.errors.customerId}>
-        <OptionPicker
-          options={customers}
-          value={customer}
-          onChange={setCustomer}
-          disabled={!!customerId && !record}
-          invalid={!!f.errors.customerId}
-          placeholder="انتخاب مشتری…"
-          searchPlaceholder="نام یا کد مشتری"
-          icon="user"
-        />
-      </Field>
+      {record || customerId ? (
+        <CustomerLine id={customer} />
+      ) : (
+        <Field label="مشتری" required error={f.errors.customerId}>
+          <OptionPicker
+            options={customers}
+            value={customer}
+            onChange={setCustomer}
+            disabled={!!customerId && !record}
+            invalid={!!f.errors.customerId}
+            placeholder="انتخاب مشتری…"
+            searchPlaceholder="نام یا کد مشتری"
+            icon="user"
+          />
+        </Field>
+      )}
       <div className={twoCols}>
         <Field
           label={status === 'closed' ? 'تاریخ بسته‌شدن' : 'تاریخ ثبت'}
@@ -729,7 +759,7 @@ export function InvoiceForm({
   const [currency, setCurrency] = useState(record?.currency ?? org.currencies[0] ?? 'CNY');
   const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? currency));
   const [note, setNote] = useState(record?.note ?? '');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<PendingFile[]>([]);
   /** Payouts point at it: its customer, supplier and currency stay. */
   const bound = !!record && record.paidMinor > 0;
 
@@ -756,6 +786,7 @@ export function InvoiceForm({
       submitLabel={record ? 'ذخیره' : 'ثبت فاکتور'}
       general={f.general}
       locked={locked}
+      receiptsFirst={!!record?.attachmentCount}
       receipts={
         <Receipts entity="invoice" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
@@ -764,18 +795,22 @@ export function InvoiceForm({
         <Banner tone="pri">برای این فاکتور پرداخت ثبت شده است؛ مشتری، فروشنده و ارز آن ثابت می‌ماند.</Banner>
       )}
       <div className={twoCols}>
-        <Field label="مشتری" required error={f.errors.customerId}>
-          <OptionPicker
-            options={customers}
-            value={customer}
-            onChange={setCustomer}
-            disabled={bound || (!!customerId && !record)}
-            invalid={!!f.errors.customerId}
-            placeholder="انتخاب مشتری…"
-            searchPlaceholder="نام یا کد مشتری"
-            icon="user"
-          />
-        </Field>
+        {record || customerId ? (
+          <CustomerLine id={customer} />
+        ) : (
+          <Field label="مشتری" required error={f.errors.customerId}>
+            <OptionPicker
+              options={customers}
+              value={customer}
+              onChange={setCustomer}
+              disabled={bound || (!!customerId && !record)}
+              invalid={!!f.errors.customerId}
+              placeholder="انتخاب مشتری…"
+              searchPlaceholder="نام یا کد مشتری"
+              icon="user"
+            />
+          </Field>
+        )}
         <Field label="فروشنده" required error={f.errors.supplierId}>
           <OptionPicker
             options={suppliers}
@@ -870,7 +905,7 @@ export function PayoutForm({
   );
   const [reference, setReference] = useState(record?.reference ?? '');
   const [note, setNote] = useState(record?.note ?? '');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<PendingFile[]>([]);
 
   const invoices = useInvoiceOptions(customer ?? undefined).data ?? [];
   const chosen = invoices.find((i) => i.id === invoiceId);
@@ -916,25 +951,30 @@ export function PayoutForm({
       submitLabel={record ? 'ذخیره' : 'ثبت پرداخت'}
       general={f.general}
       locked={locked}
+      receiptsFirst={!!record?.attachmentCount}
       receipts={
         <Receipts entity="payout" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
     >
-      <Field label="مشتری" required error={f.errors.customerId}>
-        <OptionPicker
-          options={customers}
-          value={customer}
-          onChange={(id) => {
-            setCustomer(id);
-            setInvoiceId(null);
-          }}
-          disabled={!record && (!!customerId || !!invoice)}
-          invalid={!!f.errors.customerId}
-          placeholder="انتخاب مشتری…"
-          searchPlaceholder="نام یا کد مشتری"
-          icon="user"
-        />
-      </Field>
+      {record || customerId || invoice ? (
+        <CustomerLine id={customer} />
+      ) : (
+        <Field label="مشتری" required error={f.errors.customerId}>
+          <OptionPicker
+            options={customers}
+            value={customer}
+            onChange={(id) => {
+              setCustomer(id);
+              setInvoiceId(null);
+            }}
+            disabled={!record && (!!customerId || !!invoice)}
+            invalid={!!f.errors.customerId}
+            placeholder="انتخاب مشتری…"
+            searchPlaceholder="نام یا کد مشتری"
+            icon="user"
+          />
+        </Field>
+      )}
       <Field
         label="فاکتور"
         optional

@@ -281,4 +281,9 @@ export const statementSettingsPatch = z.object({
 });
 export type StatementSettingsPatch = z.input<typeof statementSettingsPatch>;
 
+export const ATTACHMENT_NOTE_MAX = 300;
+
+export const attachmentPatch = z.object({ note: optionalText(ATTACHMENT_NOTE_MAX) });
+export type AttachmentPatch = z.input<typeof attachmentPatch>;
+
 export const attachmentEntity = z.enum(ATTACHMENT_ENTITIES);

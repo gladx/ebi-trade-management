@@ -386,15 +386,25 @@ export function useAttachments(entity: AttachmentEntity, entityId: number | unde
 export function useUploadAttachments(entity: AttachmentEntity) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ entityId, files }: { entityId: number; files: File[] }) => {
+    mutationFn: async ({ entityId, files }: { entityId: number; files: { file: File; note: string }[] }) => {
       // One file per request: a failure names the file it failed on.
-      for (const file of files) {
+      for (const { file, note } of files) {
         const form = new FormData();
         form.append('file', file, file.name);
+        if (note.trim()) form.append('note', note.trim());
         await api(`/api/attachments/${entity}/${entityId}`, { method: 'POST', form });
       }
     },
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
+  });
+}
+
+export function useUpdateAttachment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note: string }) =>
+      api(`/api/attachments/${id}`, { method: 'PATCH', body: { note } }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
   });
 }
 
