@@ -9,6 +9,7 @@ import {
   currencyLabel,
 } from '../../shared/currencies';
 import {
+  amountInWords,
   amountToInput,
   applyDigits,
   formatAmountTyping,
@@ -16,6 +17,7 @@ import {
   formatMonth,
   isoToJalali,
   jalaliToISO,
+  MAX_AMOUNT_MINOR,
   parseAmount,
   parseISODate,
   todayISO,
@@ -287,6 +289,10 @@ export function CurrencyPicker({
 /**
  * A money box: grouped as it is typed, in the user's digits; tomans are whole, other currencies take their
  * decimals. The value is the text; `parseAmount(text, currency)` gives the minor units.
+ *
+ * Under it the amount reads back in words («سی و یک میلیون و نهصد هزار تومان»), so a missing or extra zero
+ * shows before saving. While it is being typed in, «+۰۰۰» beside the number multiplies it by a thousand:
+ * type «۳۱۹», tap twice, get ۳۱۹٬۰۰۰٬۰۰۰. The button keeps the focus (and the phone's keyboard) in the box.
  */
 export function AmountInput({
   id,
@@ -297,6 +303,7 @@ export function AmountInput({
   disabled,
   placeholder = '0',
   suffix,
+  words = true,
 }: {
   id?: string;
   value: string;
@@ -307,20 +314,70 @@ export function AmountInput({
   placeholder?: string;
   /** After the number: the unit («تومان», «CNY»). */
   suffix?: ReactNode;
+  /** Read the amount back in words under the box. */
+  words?: boolean;
 }) {
   const s = useSettings();
+  const [typing, setTyping] = useState(false);
+  const minor = value.trim() ? parseAmount(value, currency) : null;
+  const thousandfold = minor ? minor * 1000 : null;
+  const canMultiply = !disabled && !!thousandfold && thousandfold <= MAX_AMOUNT_MINOR;
+
+  function multiply() {
+    if (!canMultiply) return;
+    onChange(amountToInput(thousandfold!, currency, s));
+  }
+
   return (
-    <NumberInput
-      id={id}
-      value={value}
-      invalid={invalid}
-      disabled={disabled}
-      placeholder={applyDigits(placeholder, s)}
-      onChange={(e) => onChange(formatAmountTyping(e.target.value, currency, s))}
-      trailing={
-        <span className="flex-none text-c font-semibold text-muted">{suffix ?? currencyLabel(currency)}</span>
-      }
-    />
+    <div className="flex min-w-0 flex-col gap-1">
+      <NumberInput
+        id={id}
+        value={value}
+        invalid={invalid}
+        disabled={disabled}
+        placeholder={applyDigits(placeholder, s)}
+        onChange={(e) => onChange(formatAmountTyping(e.target.value, currency, s))}
+        onFocus={() => setTyping(true)}
+        onBlur={() => setTyping(false)}
+        trailing={
+          <>
+            {typing && canMultiply && (
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="سه صفر اضافه کن (ضرب در هزار)"
+                title="سه صفر اضافه کن (ضرب در هزار)"
+                // Keep the focus in the box, so the phone's keyboard stays open.
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={multiply}
+                className={cn(
+                  'flex h-8 flex-none items-center rounded-[8px] bg-primary-soft px-2 text-[13px] font-bold text-primary-ink',
+                  'hover:brightness-[.97] active:brightness-95',
+                  numericClass(s),
+                )}
+              >
+                <bdi dir="ltr">{applyDigits('+000', s)}</bdi>
+              </button>
+            )}
+            <span className="flex-none text-c font-semibold text-muted">
+              {suffix ?? currencyLabel(currency)}
+            </span>
+          </>
+        }
+        onKeyDown={(e) => {
+          // A keyboard shortcut for the same: «*» (or «k») multiplies by a thousand.
+          if (e.key === '*' || e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            multiply();
+          }
+        }}
+      />
+      {words && minor ? (
+        <span className="ps-1 text-[12px] leading-[1.6] text-muted" aria-live="polite">
+          {amountInWords(minor, currency)}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

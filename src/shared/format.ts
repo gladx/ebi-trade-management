@@ -1,7 +1,7 @@
 import { toGregorian, toJalaali } from 'jalaali-js';
 
 import { BASE_CURRENCY, currencyInfo, currencyLabel } from './currencies';
-import { MINUS, toLatinDigits, toPersianDigits } from './text';
+import { MINUS, numberToWords, toLatinDigits, toPersianDigits } from './text';
 
 export type Calendar = 'jalali' | 'gregorian';
 export type DigitStyle = 'persian' | 'latin';
@@ -122,6 +122,35 @@ export function parseAmount(input: string, currency: string): number | null {
   const minor = (Number(intPart) * 10 ** unit + Number(fracRaw.padEnd(unit, '0') || '0')) * scale;
   if (!Number.isSafeInteger(minor) || minor > MAX_AMOUNT_MINOR) return null;
   return minor;
+}
+
+const FRACTION_NAMES = [
+  '',
+  'دهم',
+  'صدم',
+  'هزارم',
+  'ده‌هزارم',
+  'صدهزارم',
+  'میلیونیم',
+  'ده‌میلیونیم',
+  'صدمیلیونیم',
+];
+
+/**
+ * An amount in words with the currency's Persian name, for reading a typed amount back:
+ * 319000000 IRR → «سی و یک میلیون و نهصد هزار تومان», 963855 CNY → «نه هزار و ششصد و سی و هشت یوان و
+ * پنجاه و پنج صدم». Tomans for IRR, as everywhere on screen.
+ */
+export function amountInWords(minor: number, currency: string): string {
+  const unit = inputDecimals(currency);
+  const scale = 10 ** (displayDecimals(currency) - unit);
+  const shown = Math.trunc(Math.abs(minor) / scale);
+  const int = Math.trunc(shown / 10 ** unit);
+  const frac = shown % 10 ** unit;
+  const name = currencyInfo(currency)?.shortFa ?? currencyLabel(currency);
+  const sign = minor < 0 ? 'منفی ' : '';
+  const whole = `${sign}${numberToWords(int)} ${name}`;
+  return frac ? `${whole} و ${numberToWords(frac)} ${FRACTION_NAMES[unit] ?? ''}`.trim() : whole;
 }
 
 /** Minor units → editable input text with grouping, e.g. 100050 USD → «۱٬۰۰۰٫۵۰». */

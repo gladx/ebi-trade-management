@@ -55,3 +55,47 @@ export function initials(name: string): string {
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
+
+/* ---------------------------------------------------------------- numbers in words */
+
+const ONES = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'];
+const TEENS = ['ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'];
+const TENS = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'];
+const HUNDREDS = ['', 'صد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'];
+const SCALES = ['', 'هزار', 'میلیون', 'میلیارد', 'هزار میلیارد', 'میلیون میلیارد'];
+
+/** 1–999 in words: «سیصد و چهل و پنج». */
+function underThousand(n: number): string {
+  const parts: string[] = [];
+  const h = Math.floor(n / 100);
+  const rest = n % 100;
+  if (h) parts.push(HUNDREDS[h]!);
+  if (rest >= 10 && rest < 20) parts.push(TEENS[rest - 10]!);
+  else {
+    if (rest >= 20) parts.push(TENS[Math.floor(rest / 10)]!);
+    if (rest % 10) parts.push(ONES[rest % 10]!);
+  }
+  return parts.join(' و ');
+}
+
+/**
+ * A whole number in Persian words, as written on a cheque: 31900000 → «سی و یک میلیون و نهصد هزار»,
+ * 1500 → «هزار و پانصد». Negative numbers get «منفی»; past ten to the 18th the digits are returned.
+ */
+export function numberToWords(n: number): string {
+  if (!Number.isSafeInteger(n)) return String(n);
+  if (n === 0) return 'صفر';
+  if (n < 0) return `منفی ${numberToWords(-n)}`;
+  const groups: string[] = [];
+  let rest = n;
+  for (let scale = 0; rest > 0; scale++) {
+    const g = rest % 1000;
+    rest = Math.floor(rest / 1000);
+    if (!g) continue;
+    if (scale >= SCALES.length) return String(n);
+    // «هزار», not «یک هزار»; the larger scales keep «یک»: «یک میلیون».
+    const words = scale === 1 && g === 1 ? '' : underThousand(g);
+    groups.unshift([words, SCALES[scale]].filter(Boolean).join(' '));
+  }
+  return groups.join(' و ');
+}
