@@ -42,6 +42,7 @@ import { Icon } from '../ui/Icon';
 import { Dialog } from '../ui/overlay';
 import { toast, toastError } from '../ui/toast';
 import { Attachments, type PendingFile, PendingFiles } from './Attachments';
+import { Comments } from './Comments';
 import { AmountInput, CurrencyPicker, DatePicker, type Option, OptionPicker, useAmountText } from './pickers';
 
 type Errors = Record<string, string>;
@@ -83,6 +84,7 @@ function FormDialog({
   locked,
   receipts,
   receiptsFirst,
+  comments,
   children,
   width,
 }: {
@@ -99,6 +101,8 @@ function FormDialog({
   receipts?: ReactNode;
   /** The record has receipts: show them first, as a gallery above the fields. */
   receiptsFirst?: boolean;
+  /** The record's comments, last; open to everyone who sees the record, even when it is locked. */
+  comments?: ReactNode;
   children: ReactNode;
   width?: number;
 }) {
@@ -143,6 +147,7 @@ function FormDialog({
           {children}
         </fieldset>
         {!receiptsFirst && receipts}
+        {comments}
       </form>
     </Dialog>
   );
@@ -431,6 +436,7 @@ export function DepositForm({
       general={f.general}
       locked={locked}
       receiptsFirst={!!record?.attachmentCount}
+      comments={record ? <Comments entity="deposit" entityId={record.id} /> : null}
       receipts={
         <Receipts entity="deposit" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
@@ -635,6 +641,7 @@ export function HavalehForm({
       general={f.general}
       locked={locked}
       receiptsFirst={!!record?.attachmentCount}
+      comments={record ? <Comments entity="havaleh" entityId={record.id} /> : null}
       receipts={
         <Receipts entity="havaleh" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
@@ -787,6 +794,7 @@ export function InvoiceForm({
       general={f.general}
       locked={locked}
       receiptsFirst={!!record?.attachmentCount}
+      comments={record ? <Comments entity="invoice" entityId={record.id} /> : null}
       receipts={
         <Receipts entity="invoice" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }
@@ -952,6 +960,7 @@ export function PayoutForm({
       general={f.general}
       locked={locked}
       receiptsFirst={!!record?.attachmentCount}
+      comments={record ? <Comments entity="payout" entityId={record.id} /> : null}
       receipts={
         <Receipts entity="payout" recordId={record?.id} canEdit={!locked} files={files} onFiles={setFiles} />
       }

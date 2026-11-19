@@ -2,6 +2,7 @@ import type { Router } from '../http';
 import { registerAdminRoutes } from './admin';
 import { registerAttachmentRoutes } from './attachments';
 import { registerAuthRoutes } from './auth';
+import { registerCommentRoutes } from './comments';
 import { registerInvoiceRoutes } from './invoices';
 import { registerPartyRoutes } from './parties';
 import { registerRecordRoutes } from './records';
@@ -17,5 +18,6 @@ export function registerRoutes(r: Router) {
   registerRecordRoutes(r);
   registerInvoiceRoutes(r);
   registerAttachmentRoutes(r);
+  registerCommentRoutes(r);
   registerStatementRoutes(r);
 }

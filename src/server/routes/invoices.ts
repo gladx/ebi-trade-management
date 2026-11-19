@@ -16,7 +16,7 @@ import {
   requireEditWindow,
   type Router,
 } from '../http';
-import { activeCustomer, activeSupplier, attachmentCount, nowIso, recorderName } from '../repo';
+import { activeCustomer, activeSupplier, attachmentCount, commentCount, nowIso, recorderName } from '../repo';
 
 /** A record stays with the customer it was recorded for (owner decision); to move it, delete and record again. */
 const customerFixed = () =>
@@ -52,6 +52,7 @@ const invoiceCols = {
   updatedAt: invoices.updatedAt,
   deletedAt: invoices.deletedAt,
   attachmentCount: attachmentCount('invoice', invoices.id),
+  commentCount: commentCount('invoice', invoices.id),
 };
 
 const invoiceRows = (db: Conn) =>
@@ -102,6 +103,7 @@ const payoutCols = {
   updatedAt: payouts.updatedAt,
   deletedAt: payouts.deletedAt,
   attachmentCount: attachmentCount('payout', payouts.id),
+  commentCount: commentCount('payout', payouts.id),
 };
 
 const payoutRows = (db: Conn) =>

@@ -26,7 +26,7 @@ import {
 import { nowIso } from '../repo';
 
 /** A record's receipts follow the permissions of the section the record is in. */
-const SECTION_OF: Record<AttachmentEntity, Section> = {
+export const SECTION_OF: Record<AttachmentEntity, Section> = {
   deposit: 'deposits',
   havaleh: 'havalehs',
   invoice: 'invoices',
@@ -49,7 +49,7 @@ const cols = {
 };
 
 /** The record the receipts belong to; 404 when there is none. */
-function owner(db: Conn, entity: AttachmentEntity, id: number) {
+export function owner(db: Conn, entity: AttachmentEntity, id: number) {
   const table = TABLE_OF[entity];
   const row = db
     .select({ id: table.id, deletedAt: table.deletedAt, createdAt: table.createdAt })
@@ -60,7 +60,7 @@ function owner(db: Conn, entity: AttachmentEntity, id: number) {
   return row;
 }
 
-function parseEntity(value: string | null | undefined): AttachmentEntity {
+export function parseEntity(value: string | null | undefined): AttachmentEntity {
   const parsed = attachmentEntity.safeParse(value);
   if (!parsed.success) throw notFound();
   return parsed.data;

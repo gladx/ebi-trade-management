@@ -9,7 +9,7 @@ import { diffFields, logActivity, logDate, logMoney } from '../activity';
 import type { Conn } from '../db';
 import { customers, deposits, havalehs, users } from '../db/schema';
 import { ApiError, notFound, paramId, parseBody, parseQuery, requireEditWindow, type Router } from '../http';
-import { activeCustomer, attachmentCount, nowIso, recorderName } from '../repo';
+import { activeCustomer, attachmentCount, commentCount, nowIso, recorderName } from '../repo';
 
 /** A record stays with the customer it was recorded for (owner decision); to move it, delete and record again. */
 const customerFixed = () =>
@@ -39,6 +39,7 @@ const depositCols = {
   updatedAt: deposits.updatedAt,
   deletedAt: deposits.deletedAt,
   attachmentCount: attachmentCount('deposit', deposits.id),
+  commentCount: commentCount('deposit', deposits.id),
 };
 
 const depositRows = (db: Conn) =>
@@ -86,6 +87,7 @@ const havalehCols = {
   updatedAt: havalehs.updatedAt,
   deletedAt: havalehs.deletedAt,
   attachmentCount: attachmentCount('havaleh', havalehs.id),
+  commentCount: commentCount('havaleh', havalehs.id),
 };
 
 const havalehRows = (db: Conn) =>

@@ -281,6 +281,9 @@ export const statementSettingsPatch = z.object({
 });
 export type StatementSettingsPatch = z.input<typeof statementSettingsPatch>;
 
+export const COMMENT_MAX = 1000;
+export const commentInput = z.object({ body: requiredText(COMMENT_MAX) });
+
 export const ATTACHMENT_NOTE_MAX = 300;
 
 export const attachmentPatch = z.object({ note: optionalText(ATTACHMENT_NOTE_MAX) });

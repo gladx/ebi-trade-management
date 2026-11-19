@@ -66,6 +66,7 @@ export const ACTIVITY_ACTIONS = [
   'export',
   'attach',
   'detach',
+  'comment',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
@@ -139,6 +140,7 @@ type RecordBase = {
   updatedAt: string;
   deletedAt: string | null;
   attachmentCount: number;
+  commentCount: number;
 };
 
 export type Deposit = RecordBase & {
@@ -198,6 +200,19 @@ export type InvoiceOption = Pick<
 
 export const ATTACHMENT_ENTITIES = ['deposit', 'havaleh', 'invoice', 'payout'] as const;
 export type AttachmentEntity = (typeof ATTACHMENT_ENTITIES)[number];
+
+export type Comment = {
+  id: number;
+  entity: AttachmentEntity;
+  entityId: number;
+  userId: number;
+  /** «مدیر سیستم» for a technical manager, to those who do not hold that role. */
+  userName: string;
+  body: string;
+  createdAt: string;
+  /** The signed-in user wrote it, and may delete it. */
+  mine: boolean;
+};
 
 export type Attachment = {
   id: number;

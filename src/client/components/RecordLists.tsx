@@ -82,6 +82,21 @@ function Clip({ count }: { count: number }) {
   );
 }
 
+/** A speech bubble with the number of comments, when there are any. */
+function CommentBadge({ count }: { count: number }) {
+  const s = useSettings();
+  return (
+    <span
+      className="inline-flex items-center gap-0.5 rounded-full bg-primary-soft px-1.5 text-c font-semibold text-primary-ink"
+      title={`${count} کامنت`}
+    >
+      <Icon name="chat" size="s" />
+      {applyDigits(String(count), s)}
+      <span className="sr-only"> کامنت</span>
+    </span>
+  );
+}
+
 type ListProps<K extends RecordKind, T extends Row> = {
   kind: K;
   section: Section;
@@ -430,6 +445,11 @@ export function DepositList({ customerId }: { customerId?: number }) {
     },
     { key: 'note', header: 'یادداشت', mobile: 'hide', cell: (d) => <Note text={d.note} /> },
     { key: 'clip', header: 'رسید', cell: (d) => d.attachmentCount > 0 && <Clip count={d.attachmentCount} /> },
+    {
+      key: 'comments',
+      header: 'کامنت',
+      cell: (d) => d.commentCount > 0 && <CommentBadge count={d.commentCount} />,
+    },
     { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (d) => <Muted>{d.createdByName}</Muted> },
   ]);
   return (
@@ -510,6 +530,11 @@ export function HavalehList({ customerId }: { customerId?: number }) {
       ),
     },
     { key: 'clip', header: 'رسید', cell: (h) => h.attachmentCount > 0 && <Clip count={h.attachmentCount} /> },
+    {
+      key: 'comments',
+      header: 'کامنت',
+      cell: (h) => h.commentCount > 0 && <CommentBadge count={h.commentCount} />,
+    },
   ]);
   return (
     <RecordList
@@ -610,6 +635,11 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
       },
     },
     { key: 'clip', header: 'رسید', cell: (i) => i.attachmentCount > 0 && <Clip count={i.attachmentCount} /> },
+    {
+      key: 'comments',
+      header: 'کامنت',
+      cell: (i) => i.commentCount > 0 && <CommentBadge count={i.commentCount} />,
+    },
   ]);
   return (
     <RecordList
@@ -671,6 +701,11 @@ export function PayoutList({ customerId }: { customerId?: number }) {
     },
     { key: 'ref', header: 'شمارهٔ پیگیری', mobile: 'hide', cell: (p) => <Code>{p.reference}</Code> },
     { key: 'clip', header: 'رسید', cell: (p) => p.attachmentCount > 0 && <Clip count={p.attachmentCount} /> },
+    {
+      key: 'comments',
+      header: 'کامنت',
+      cell: (p) => p.commentCount > 0 && <CommentBadge count={p.commentCount} />,
+    },
     { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (p) => <Muted>{p.createdByName}</Muted> },
   ]);
   return (
@@ -810,6 +845,11 @@ export function AllRecordsList({ customerId }: { customerId: number }) {
       key: 'clip',
       header: 'رسید',
       cell: (r) => r.record.attachmentCount > 0 && <Clip count={r.record.attachmentCount} />,
+    },
+    {
+      key: 'comments',
+      header: 'کامنت',
+      cell: (r) => r.record.commentCount > 0 && <CommentBadge count={r.record.commentCount} />,
     },
     { key: 'amount', header: 'مبلغ', mobile: 'side', cell: amount },
     {

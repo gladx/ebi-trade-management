@@ -130,6 +130,8 @@ Money records are saved as a whole (PATCH takes the full input, same schema as P
 per customer (`seq`). Receipts («رسید»): JPEG/PNG/WebP/PDF up to 10 MB, 20 per record, stored as BLOBs in
 SQLite, type sniffed from the bytes, following the permissions of the record's section. Each has an optional note (`attachments.note`, sent with the upload, edited by `PATCH /api/attachments/:id` within the edit window, logged); a record's form shows its receipts first, as a gallery, when it has any.
 
+Comments («کامنت», `comments` table, `routes/comments.ts`): anyone who may _see_ a deposit, havaleh, invoice or payout may comment on it — past the edit window and on a locked form too, since a comment changes nothing in the books. Only the author deletes their own (soft delete; trigger refuses DELETE). Logged (`comment`), counted in the lists (`commentCount`), and a technical manager's are named «مدیر سیستم» to others.
+
 ## Statements
 
 - `buildStatement` (`src/shared/statement.ts`) is pure: given a customer's live records and a period it

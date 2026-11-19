@@ -33,6 +33,7 @@ const ACTION_LOOK: Record<ActivityAction, { icon: IconName; tone: string }> = {
   export: { icon: 'download', tone: 'bg-primary-soft text-primary-ink' },
   attach: { icon: 'paperclip', tone: 'bg-primary-soft text-primary-ink' },
   detach: { icon: 'paperclip', tone: 'bg-neg-bg text-neg' },
+  comment: { icon: 'chat', tone: 'bg-primary-soft text-primary-ink' },
 };
 
 function Entry({ item }: { item: ActivityItem }) {

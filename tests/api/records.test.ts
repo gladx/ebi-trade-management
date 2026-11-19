@@ -472,3 +472,37 @@ describe('a record keeps its customer', () => {
     expect((await c.patch(`/api/deposits/${dep.id}`, { ...body, amountMinor: rials(20) })).status).toBe(200);
   });
 });
+
+describe('comments', () => {
+  const t = startTestServer();
+
+  test('anyone who may see a record comments on it; the list counts them; authors delete their own', async () => {
+    const boss = await admin(t);
+    const customer = (await boss.post('/api/customers', { code: 'C1', name: 'مشتری کامنت' })).data.customer;
+    const dep = (
+      await boss.post('/api/deposits', { customerId: customer.id, occurredOn: today, amountMinor: rials(5) })
+    ).data.deposit;
+    const viewer = await member(t, { deposits: 'view' }, 'بیننده');
+    const outsider = await member(t, { havalehs: 'view' });
+
+    const made = await viewer.post(`/api/comments/deposit/${dep.id}`, { body: 'این واریز دوبار ثبت شده؟' });
+    expect(made.status).toBe(201);
+    expect(made.data.comment).toMatchObject({ userName: 'بیننده', mine: true });
+    expect((await boss.post(`/api/comments/deposit/${dep.id}`, { body: 'بررسی شد.' })).status).toBe(201);
+    expect((await viewer.post(`/api/comments/deposit/${dep.id}`, { body: '   ' })).status).toBe(400);
+    expect((await outsider.post(`/api/comments/deposit/${dep.id}`, { body: 'x' })).status).toBe(403);
+    expect((await outsider.get(`/api/comments?entity=deposit&entityId=${dep.id}`)).status).toBe(403);
+
+    const seen = (await viewer.get(`/api/comments?entity=deposit&entityId=${dep.id}`)).data.comments;
+    expect(seen.map((c: any) => c.mine)).toEqual([true, false]);
+    // The technical manager is named by the role to everyone else.
+    expect(seen[1].userName).toBe('مدیر سیستم');
+    expect((await viewer.get(`/api/deposits/${dep.id}`)).data.deposit.commentCount).toBe(2);
+
+    expect((await viewer.del(`/api/comments/${seen[1].id}`)).status).toBe(403);
+    expect((await viewer.del(`/api/comments/${seen[0].id}`)).status).toBe(204);
+    expect((await boss.get(`/api/deposits/${dep.id}`)).data.deposit.commentCount).toBe(1);
+    const log = (await boss.get('/api/activity?action=comment')).data.items;
+    expect(log[0].summary).toContain('بررسی شد.');
+  });
+});

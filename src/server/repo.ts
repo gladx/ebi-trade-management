@@ -142,3 +142,7 @@ export const attachmentCount = (entity: string, idColumn: AnyColumn) =>
 export const recorderName = sql<
   string | null
 >`case when (select sr.system from roles sr where sr.id = ${users.roleId}) = 1 then ${SYSTEM_ROLE_NAME} else ${users.name} end`;
+
+/** Number of live comments on a record, as a correlated subquery. */
+export const commentCount = (entity: string, idColumn: AnyColumn) =>
+  sql<number>`(select count(*) from comments c where c.entity = ${entity} and c.entity_id = ${idColumn} and c.deleted_at is null)`;

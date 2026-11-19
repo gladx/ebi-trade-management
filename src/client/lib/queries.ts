@@ -12,6 +12,7 @@ import type {
   Attachment,
   AttachmentEntity,
   BalanceReport,
+  Comment,
   Customer,
   Deposit,
   Havaleh,
@@ -396,6 +397,31 @@ export function useUploadAttachments(entity: AttachmentEntity) {
       }
     },
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['attachments'] }), invalidateMoney(qc)]),
+  });
+}
+
+export function useComments(entity: AttachmentEntity, entityId: number) {
+  return useQuery({
+    queryKey: ['comments', entity, entityId],
+    queryFn: async () =>
+      (await api<{ comments: Comment[] }>('/api/comments', { query: { entity, entityId } })).comments,
+  });
+}
+
+export function useAddComment(entity: AttachmentEntity, entityId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: string) =>
+      api(`/api/comments/${entity}/${entityId}`, { method: 'POST', body: { body } }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['comments'] }), invalidateMoney(qc)]),
+  });
+}
+
+export function useDeleteComment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api(`/api/comments/${id}`, { method: 'DELETE' }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['comments'] }), invalidateMoney(qc)]),
   });
 }
 

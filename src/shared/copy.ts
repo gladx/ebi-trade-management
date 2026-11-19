@@ -29,6 +29,7 @@ export const ACTION_LABELS: Record<ActivityAction, string> = {
   export: 'صدور',
   attach: 'پیوست رسید',
   detach: 'حذف رسید',
+  comment: 'کامنت',
 };
 
 export const ENTITY_LABELS: Record<ActivityEntity, string> = {

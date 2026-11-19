@@ -253,6 +253,23 @@ export const attachments = sqliteTable(
   (t) => [index('attachments_entity_idx').on(t.entity, t.entityId)],
 );
 
+/** A remark on a money record, by any user who may see it; its author may take it back (soft delete). */
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    entity: text().$type<AttachmentEntity>().notNull(),
+    entityId: integer('entity_id').notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    body: text().notNull(),
+    createdAt: text('created_at').notNull().default(now),
+    deletedAt: text('deleted_at'),
+  },
+  (t) => [index('comments_entity_idx').on(t.entity, t.entityId)],
+);
+
 /** Statements that were issued: the period and declared total, so they can be opened again. */
 export const statements = sqliteTable(
   'statements',
