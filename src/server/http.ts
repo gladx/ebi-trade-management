@@ -20,6 +20,12 @@ export type Deps = {
   /** Public origin, e.g. http://localhost:3100. */
   appOrigin: string;
   secureCookies: boolean;
+  /**
+   * Behind a reverse proxy (nginx): take the client's address from X-Real-IP / X-Forwarded-For, which only
+   * the proxy may set. Off, every request would seem to come from the proxy, and the sign-in limit per
+   * address would lock everyone out at once.
+   */
+  trustProxy?: boolean;
 };
 
 export class ApiError extends Error {
@@ -137,6 +143,15 @@ export function requireEditWindow(ctx: AuthedCtx, createdAt: string) {
   );
 }
 
+function clientIp(req: Request, server: Server<undefined> | undefined, trustProxy?: boolean): string {
+  if (trustProxy) {
+    const forwarded =
+      req.headers.get('x-real-ip')?.trim() || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    if (forwarded) return forwarded.slice(0, 64);
+  }
+  return server?.requestIP(req)?.address ?? 'unknown';
+}
+
 export function createRouter(deps: Deps) {
   const routes: RouteTable = {};
 
@@ -147,7 +162,7 @@ export function createRouter(deps: Deps) {
         req,
         url,
         params: (req.params ?? {}) as Record<string, string>,
-        ip: server?.requestIP(req)?.address ?? 'unknown',
+        ip: clientIp(req, server, deps.trustProxy),
         userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
         deps,
         db: deps.db,

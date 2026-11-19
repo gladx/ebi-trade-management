@@ -30,6 +30,7 @@ everything they do is logged. Built on the architecture of `zekko-accounting` (s
   `Bun.password`, in-memory login rate limit, Origin check on unsafe methods. Sign-in is by **username**.
   There is no sign-up and no emailed reset: a manager creates users and sets passwords
   (`/api/users`), the first one comes from `bun run admin:create`.
+- **Basic Auth / proxy / deploy:** `BASIC_AUTH_USER` + `BASIC_AUTH_PASSWORD` gate every route (`basic-auth.ts`); `TRUST_PROXY=1` reads the client IP from nginx headers; `DEPLOY.md` covers Ubuntu; the executable runs `./trade create-admin`.
 - **Tests:** `bun test` (unit in `tests/unit`, API integration in `tests/api` against a real `Bun.serve` on
   an in-memory DB). No e2e suite yet.
 - **Type check / format / lint:** `bun check`, `bun fmt` (110 columns, single quotes, sorted imports),
