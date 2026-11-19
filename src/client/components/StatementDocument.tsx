@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { StatementData } from '../../shared/api-types';
 import { HAVALEH_STATUS_LABELS } from '../../shared/balance';
+import { BRAND_LATIN } from '../../shared/copy';
 import { BASE_CURRENCY, currencyName } from '../../shared/currencies';
 import {
   applyDigits,
@@ -11,6 +12,7 @@ import {
   formatDateRange,
   formatNumber,
 } from '../../shared/format';
+import { logoMarkDataUri } from '../../shared/logo';
 import { countWord, havalehOrdinal } from '../../shared/statement';
 import type { StatementStyle } from '../../shared/statement-settings';
 import { cn } from '../ui/cn';
@@ -50,6 +52,7 @@ const LOOKS = {
     chip: 'rounded-[4px] border border-[#9ca3af] text-[#111827]',
     detailTitle: 'text-[20px] leading-[1.5] font-bold text-[#111827]',
     footerRule: 'border-t border-[#9ca3af]',
+    logo: '#111827',
   },
   colorful: {
     page: 'text-[#1c2433]',
@@ -81,6 +84,7 @@ const LOOKS = {
     chip: 'rounded-full border border-[#dde3ec] bg-[#f3f6fa] text-[#16294a]',
     detailTitle: 'text-[22px] leading-[1.5] font-bold text-[#16294a]',
     footerRule: 'border-t border-[#e3e8ef]',
+    logo: '#ffffff',
   },
 } satisfies Record<StatementStyle, Record<string, string>>;
 
@@ -245,9 +249,18 @@ export function StatementDocument({ data, settings: s }: { data: StatementData; 
         look.page,
       )}
     >
-      <div className={cn('flex flex-col gap-1', look.header)}>
-        <span className={look.headerOrg}>{data.orgName} · گزارش مالی و تسویه حساب</span>
-        <h1 className={look.headerTitle}>صورتحساب و تسویهٔ حواله‌ها</h1>
+      <div className={cn('flex items-center justify-between gap-6', look.header)}>
+        <div className="flex flex-col gap-1">
+          <span className={look.headerOrg}>{data.orgName} · گزارش مالی و تسویه حساب</span>
+          <h1 className={look.headerTitle}>صورتحساب و تسویهٔ حواله‌ها</h1>
+        </div>
+        {/* The brand: an image, so the renderer needs no SVG support of its own. */}
+        <div className="flex flex-none flex-col items-center">
+          <img src={logoMarkDataUri(look.logo)} alt="" width={84} height={63} />
+          <span dir="ltr" className="-mt-1 text-[14px] font-semibold italic">
+            {BRAND_LATIN}
+          </span>
+        </div>
       </div>
 
       <div className="flex gap-2.5">

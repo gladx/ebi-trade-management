@@ -1,4 +1,4 @@
-# حواله‌یار (trade-management) — conventions
+# سیستم مدیریت حواله‌ها و واریزی‌های ریالی · نسب کارگو (trade-management) — conventions
 
 Persian, right-to-left books for a trading office that buys from China for its customers: a customer pays
 tomans in («واریزی», many bank slips with a tracking code), a «حواله» turns tomans into yuan / dirham at a
@@ -153,6 +153,12 @@ SQLite, type sniffed from the bytes, following the permissions of the record's s
   like the samples; check a render after touching the layout.
 
 ## Copy and RTL
+
+- **Brand (owner decision):** the system is «سیستم مدیریت حواله‌ها و واریزی‌های ریالی», built for «نسب کارگو»
+  (Nasab Cargo) alone: `APP_NAME`, `BRAND_NAME`, `BRAND_LATIN`, `APP_TAGLINE` in `src/shared/copy.ts`. The logo's
+  geometry is in `src/shared/logo.ts`; the app draws it with `<LogoMark>` / `<Logo>` (`src/client/ui/Logo.tsx`,
+  currentColor), statements embed `logoMarkDataUri(colour)` as an image, and `src/client/favicon.svg` is made
+  from `logoMarkSvg`. Change the mark there, not in copies.
 
 - All UI copy is Persian; shared wording lives in `src/shared/copy.ts`. No English UI text.
 - Terminology: «مشتری», «فروشنده» (a Chinese seller or receiver), «واریزی», «حواله» (باز / بسته شد),

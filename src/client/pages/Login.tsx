@@ -1,7 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 
-import { APP_TAGLINE } from '../../shared/copy';
 import { Brand } from '../app/Shell';
 import { errorMessage } from '../lib/api';
 import { apiFieldErrors } from '../lib/forms';
@@ -44,8 +43,7 @@ export function LoginPage() {
     <main className="grid min-h-dvh place-items-center px-4 py-10">
       <div className="flex w-full max-w-[400px] flex-col gap-6">
         <div className="flex flex-col items-center gap-1.5 text-center">
-          <Brand size={48} />
-          <span className="text-s text-muted">{APP_TAGLINE}</span>
+          <Brand large />
         </div>
         <form
           noValidate
@@ -91,9 +89,6 @@ export function LoginPage() {
           <Button type="submit" size="lg" block loading={login.isPending}>
             ورود
           </Button>
-          <p className="text-center text-c text-muted">
-            حساب کاربری را مدیر سیستم می‌سازد. اگر رمز را فراموش کرده‌اید، از مدیر بخواهید آن را عوض کند.
-          </p>
         </form>
       </div>
     </main>

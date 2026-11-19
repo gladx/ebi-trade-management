@@ -1,7 +1,11 @@
 import type { ActivityAction, ActivityEntity, AttachmentEntity } from './api-types';
 
-export const APP_NAME = 'حواله‌یار';
-export const APP_TAGLINE = 'مدیریت حواله‌ها و فاکتورها';
+/** The system's name. */
+export const APP_NAME = 'سیستم مدیریت حواله‌ها و واریزی‌های ریالی';
+/** Whose it is (owner decision: built for Nasab Cargo alone). */
+export const BRAND_NAME = 'نسب کارگو';
+export const BRAND_LATIN = 'Nasab Cargo';
+export const APP_TAGLINE = `اختصاصی ${BRAND_NAME}`;
 
 /** Messages for errors the server sends without one, and for the network. */
 export const ERROR_COPY: Record<string, string> = {

@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 
-import { APP_NAME } from '../../shared/copy';
+import { BRAND_NAME } from '../../shared/copy';
 import { DEFAULT_CURRENCIES } from '../../shared/currencies';
 import { FULL_ACCESS, OWNER_ROLE_NAME, STARTER_ROLES, SYSTEM_ROLE_NAME } from '../../shared/permissions';
 import { bundledMigrations } from './migrations.macro' with { type: 'macro' };
@@ -46,7 +46,7 @@ export type Conn = DB | DbTx;
 function ensureDefaults(db: DB) {
   db.transaction((tx) => {
     tx.insert(schema.settings)
-      .values({ id: 1, orgName: APP_NAME, currencies: DEFAULT_CURRENCIES })
+      .values({ id: 1, orgName: BRAND_NAME, currencies: DEFAULT_CURRENCIES })
       .onConflictDoNothing()
       .run();
     const system = tx.select().from(schema.roles).where(eq(schema.roles.system, true)).get();

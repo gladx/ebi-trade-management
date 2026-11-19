@@ -18,6 +18,7 @@ import { and, count, eq } from 'drizzle-orm';
 import { openDb } from '../src/server/db';
 import { invoices, payouts, roles, settings, suppliers, users } from '../src/server/db/schema';
 import { createUser } from '../src/server/setup';
+import { BRAND_NAME } from '../src/shared/copy';
 import { fen, iso, SAMPLES, STAR } from './sample-data';
 import { loadSample } from './seed-samples';
 
@@ -54,7 +55,7 @@ await createUser(db, {
   password: DEMO_PASSWORD,
   roleId: roleId('مشاهده‌گر'),
 });
-db.update(settings).set({ orgName: 'بازرگانی نمونه' }).where(eq(settings.id, 1)).run();
+db.update(settings).set({ orgName: BRAND_NAME }).where(eq(settings.id, 1)).run();
 
 for (const sample of SAMPLES) loadSample(db, sample, admin.id);
 

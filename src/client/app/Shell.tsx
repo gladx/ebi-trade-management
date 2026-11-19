@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
-import { APP_NAME } from '../../shared/copy';
+import { APP_NAME, APP_TAGLINE, BRAND_NAME } from '../../shared/copy';
 import { can, type Permissions, type Section } from '../../shared/permissions';
 import { useAuthedMe } from '../lib/me';
 import { useLogout } from '../lib/queries';
@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Avatar } from '../ui/display';
 import { Icon, type IconName } from '../ui/Icon';
+import { Logo } from '../ui/Logo';
 import { Dialog } from '../ui/overlay';
 import { Toaster } from '../ui/toast';
 
@@ -38,16 +39,20 @@ export function useNav(): NavItem[] {
   return visibleNav(useAuthedMe().permissions);
 }
 
-export function Brand({ size = 36 }: { size?: number }) {
+/** The brand: Nasab Cargo's mark, its Persian name and the system's name. */
+export function Brand({ large }: { large?: boolean }) {
   return (
-    <span className="flex items-center gap-2.5 text-[19px] font-bold">
-      <span
-        className="grid place-items-center rounded-[11px] bg-primary text-on-primary"
-        style={{ width: size, height: size }}
-      >
-        <Icon name="swap" size={size > 40 ? 'l' : 'm'} />
+    <span className={cn('flex items-center gap-2.5', large && 'flex-col gap-1 text-center')}>
+      <Logo className={cn('text-ink', large ? 'w-[168px] text-[24px]' : 'w-[58px] text-[9px]')} />
+      <span className="flex min-w-0 flex-col">
+        {/* The sign-in page leads with the system; the sidebar with whose it is. */}
+        <b className={large ? 'text-[18px] leading-[1.6]' : 'text-[16px] leading-[1.5]'}>
+          {large ? APP_NAME : BRAND_NAME}
+        </b>
+        <span className={cn('text-muted', large ? 'text-s' : 'text-[11.5px] leading-[1.5]')}>
+          {large ? APP_TAGLINE : APP_NAME}
+        </span>
       </span>
-      {APP_NAME}
     </span>
   );
 }
@@ -91,12 +96,10 @@ function UserBox({ onDone }: { onDone?: () => void }) {
 
 function Sidebar() {
   const nav = useNav();
-  const me = useAuthedMe();
   return (
     <aside className="sticky top-0 hidden h-dvh flex-[0_0_248px] flex-col gap-1 self-start overflow-y-auto border-e border-line bg-surface px-3.5 py-[22px] lg:flex">
       <div className="flex flex-col px-2 pb-4">
         <Brand />
-        <span className="ps-[46px] text-c text-muted">{me.org.orgName}</span>
       </div>
       <nav aria-label="ناوبری اصلی" className="flex flex-col gap-0.5">
         {nav.map((n) => (
