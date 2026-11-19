@@ -71,6 +71,7 @@ export function SuppliersPage() {
     {
       key: 'note',
       header: 'یادداشت',
+      icon: 'note',
       cell: (sp) => <span className="text-muted">{sp.note ?? '—'}</span>,
     },
   ];

@@ -81,6 +81,10 @@ const PATHS = {
       <circle cx="12" cy="19" r="1.3" />
     </>
   ),
+  hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
+  phone: (
+    <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
+  ),
   calendar: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />

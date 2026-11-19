@@ -116,11 +116,34 @@ export type Column<T> = {
   /** Classes of the desktop cell and header. */
   className?: string;
   /**
-   * Where it goes in the phone card: its title, the value facing it, a labelled line under them
-   * (the default), or nowhere.
+   * Where it goes in the phone card: its title, the value facing it, a line under them (the default), the
+   * card's bottom-left corner (the date), or nowhere.
    */
-  mobile?: 'title' | 'side' | 'meta' | 'hide';
+  mobile?: 'title' | 'side' | 'meta' | 'date' | 'hide';
+  /**
+   * Stands for the header in the phone card: the value follows the icon, and the header is only read out
+   * (and shown on hover). Without an icon a line shows the bare value (a status chip says what it is).
+   */
+  icon?: IconName;
+  /** Show the header's text beside the icon too, where the icon alone would be ambiguous («مانده»). */
+  labelled?: boolean;
 };
+
+/** One value of a phone card: its icon, the header for screen readers (and as text when `labelled`). */
+function CardValue<T>({ column: c, row }: { column: Column<T>; row: T }) {
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5"
+      title={typeof c.header === 'string' ? c.header : undefined}
+    >
+      <dt className={cn('flex flex-none items-center gap-1 text-muted', !c.labelled && 'contents')}>
+        {c.icon && <Icon name={c.icon} size="s" />}
+        <span className={c.labelled ? undefined : 'sr-only'}>{c.header}</span>
+      </dt>
+      <dd className="min-w-0">{c.cell(row)}</dd>
+    </div>
+  );
+}
 
 /**
  * Rows as a table from 1024px and as cards below. Rows open on a click (`onRowClick`) and carry a «⋯» menu
@@ -188,6 +211,7 @@ export function DataTable<T>({
   const title = columns.find((c) => c.mobile === 'title');
   const side = columns.find((c) => c.mobile === 'side');
   const metas = columns.filter((c) => (c.mobile ?? 'meta') === 'meta');
+  const date = columns.find((c) => c.mobile === 'date');
 
   return (
     <>
@@ -245,18 +269,26 @@ export function DataTable<T>({
               className={cn('flex flex-col gap-1.5 px-3.5 py-3', onRowClick && 'cursor-pointer')}
             >
               <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1 font-semibold">{title?.cell(row)}</div>
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold">
+                  {title?.icon && <Icon name={title.icon} size="s" className="flex-none text-muted" />}
+                  {title?.cell(row)}
+                </div>
                 {side && <div className="flex-none">{side.cell(row)}</div>}
                 {actions && <div className="-my-1.5 -me-2 flex-none">{menu(row)}</div>}
               </div>
-              {metas.length > 0 && (
-                <dl className="flex flex-wrap gap-x-4 gap-y-1 text-s">
-                  {metas.map((c) => (
-                    <div key={c.key} className="flex items-center gap-1.5">
-                      <dt className="text-muted">{c.header}:</dt>
-                      <dd>{c.cell(row)}</dd>
+              {(metas.length > 0 || date) && (
+                // The values flow from the start; the date sits in the bottom-left corner.
+                <dl className="flex items-end gap-3 text-s">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                    {metas.map((c) => (
+                      <CardValue key={c.key} column={c} row={row} />
+                    ))}
+                  </div>
+                  {date && (
+                    <div className="flex-none text-muted">
+                      <CardValue column={date} row={row} />
                     </div>
-                  ))}
+                  )}
                 </dl>
               )}
             </div>

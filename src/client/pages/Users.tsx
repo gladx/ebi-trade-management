@@ -385,6 +385,7 @@ export function UsersPage() {
     {
       key: 'username',
       header: 'نام کاربری',
+      icon: 'user',
       cell: (u) => (
         <span dir="ltr" className="[unicode-bidi:isolate]">
           {u.username}
@@ -395,6 +396,8 @@ export function UsersPage() {
     {
       key: 'last',
       header: 'آخرین ورود',
+      mobile: 'date',
+      icon: 'clock',
       cell: (u) => (
         <span className="text-muted">
           {u.lastLoginAt ? formatDateTime(u.lastLoginAt, s) : 'هنوز وارد نشده'}

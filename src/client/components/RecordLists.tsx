@@ -359,10 +359,17 @@ export function DepositList({ customerId }: { customerId?: number }) {
     {
       key: 'date',
       header: 'تاریخ',
-      mobile: customerId ? 'title' : 'meta',
+      mobile: 'date',
+      icon: 'calendar',
       cell: (d) => <DateCell iso={d.occurredOn} />,
     },
-    { key: 'code', header: 'کد پیگیری', cell: (d) => <Code>{d.trackingCode}</Code> },
+    {
+      key: 'code',
+      header: 'کد پیگیری',
+      mobile: customerId ? 'title' : 'meta',
+      icon: 'hash',
+      cell: (d) => <Code>{d.trackingCode}</Code>,
+    },
     {
       key: 'amount',
       header: 'مبلغ',
@@ -412,7 +419,13 @@ export function HavalehList({ customerId }: { customerId?: number }) {
       mobile: customerId ? 'title' : 'meta',
       cell: (h) => <span className="whitespace-nowrap">حوالهٔ {applyDigits(String(h.seq), s)}</span>,
     },
-    { key: 'date', header: 'تاریخ', cell: (h) => <DateCell iso={h.occurredOn} /> },
+    {
+      key: 'date',
+      header: 'تاریخ',
+      mobile: 'date',
+      icon: 'calendar',
+      cell: (h) => <DateCell iso={h.occurredOn} />,
+    },
     {
       key: 'amount',
       header: 'مبلغ ارزی',
@@ -423,12 +436,14 @@ export function HavalehList({ customerId }: { customerId?: number }) {
     {
       key: 'rate',
       header: 'نرخ',
+      icon: 'swap',
       cell: (h) =>
         h.rateRials ? <Money minor={h.rateRials} currency={BASE_CURRENCY} bold={false} /> : <Muted>—</Muted>,
     },
     {
       key: 'base',
       header: 'معادل تومان',
+      icon: 'wallet',
       cell: (h) =>
         h.baseAmountMinor > 0 ? (
           <Money minor={h.baseAmountMinor} currency={BASE_CURRENCY} />
@@ -496,10 +511,17 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
       key: 'number',
       header: 'شمارهٔ فاکتور',
       mobile: customerId ? 'title' : 'meta',
+      icon: 'file',
       cell: (i) => <Code>{i.number}</Code>,
     },
-    { key: 'supplier', header: 'فروشنده', cell: (i) => i.supplierName },
-    { key: 'date', header: 'تاریخ', cell: (i) => <DateCell iso={i.issuedOn} /> },
+    { key: 'supplier', header: 'فروشنده', icon: 'bank', cell: (i) => i.supplierName },
+    {
+      key: 'date',
+      header: 'تاریخ',
+      mobile: 'date',
+      icon: 'calendar',
+      cell: (i) => <DateCell iso={i.issuedOn} />,
+    },
     {
       key: 'amount',
       header: 'مبلغ',
@@ -509,11 +531,15 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
     {
       key: 'paid',
       header: 'پرداخت‌شده',
+      icon: 'checkCircle',
+      labelled: true,
       cell: (i) => <Money minor={i.paidMinor} currency={i.currency} bold={false} code={false} />,
     },
     {
       key: 'left',
       header: 'مانده',
+      icon: 'clock',
+      labelled: true,
       cell: (i) => (
         <Money
           minor={Math.max(i.amountMinor - i.paidMinor, 0)}
@@ -583,10 +609,17 @@ export function PayoutList({ customerId }: { customerId?: number }) {
       key: 'supplier',
       header: 'دریافت‌کننده',
       mobile: customerId ? 'title' : 'meta',
+      icon: 'bank',
       cell: (p) => p.supplierName,
     },
-    { key: 'date', header: 'تاریخ', cell: (p) => <DateCell iso={p.occurredOn} /> },
-    { key: 'invoice', header: 'فاکتور', cell: (p) => <Code>{p.invoiceNumber}</Code> },
+    {
+      key: 'date',
+      header: 'تاریخ',
+      mobile: 'date',
+      icon: 'calendar',
+      cell: (p) => <DateCell iso={p.occurredOn} />,
+    },
+    { key: 'invoice', header: 'فاکتور', icon: 'file', cell: (p) => <Code>{p.invoiceNumber}</Code> },
     {
       key: 'amount',
       header: 'مبلغ',

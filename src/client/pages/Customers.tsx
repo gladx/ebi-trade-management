@@ -63,6 +63,7 @@ export function CustomersPage() {
     {
       key: 'code',
       header: 'کد',
+      icon: 'hash',
       cell: (c) => (
         <span dir="ltr" className="[unicode-bidi:isolate]">
           {applyDigits(c.code, s)}
