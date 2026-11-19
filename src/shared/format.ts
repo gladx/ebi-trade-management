@@ -295,6 +295,28 @@ export function formatRelativeDay(iso: string, s: DisplaySettings, today: string
 }
 
 /**
+ * How long ago a timestamp was, in words: «همین حالا», «۵ دقیقه قبل», «۳ ساعت قبل», «دیروز», «۲۰ روز قبل»,
+ * «۲ ماه قبل», «۱ سال قبل». Digits in the user's style.
+ */
+export function formatAgo(
+  timestamp: string,
+  s: Pick<DisplaySettings, 'digits'>,
+  now: number = Date.now(),
+): string {
+  const minutes = Math.floor((now - Date.parse(timestamp)) / 60_000);
+  const n = (v: number) => formatNumber(v, s);
+  if (minutes < 1) return 'همین حالا';
+  if (minutes < 60) return `${n(minutes)} دقیقه قبل`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${n(hours)} ساعت قبل`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'دیروز';
+  if (days < 30) return `${n(days)} روز قبل`;
+  if (days < 365) return `${n(Math.floor(days / 30))} ماه قبل`;
+  return `${n(Math.floor(days / 365))} سال قبل`;
+}
+
+/**
  * Re-format an amount while the user types: digits in the user's style, thousands grouped, at most
  * the currency's decimals, and a trailing decimal point kept so typing «12.» still works.
  */

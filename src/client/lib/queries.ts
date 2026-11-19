@@ -366,6 +366,16 @@ export function useRestoreRecord(kind: RecordKind) {
   });
 }
 
+/** The number offered to a new invoice (the last one plus one); null when there is none to count from. */
+export function useNextInvoiceNumber(enabled: boolean) {
+  return useQuery({
+    queryKey: ['invoices', 'next-number'],
+    queryFn: async () => (await api<{ number: string | null }>('/api/invoices/next-number')).number,
+    enabled,
+    staleTime: 0,
+  });
+}
+
 export function useInvoiceOptions(customerId: number | undefined) {
   return useQuery({
     queryKey: ['invoice-options', customerId],

@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, isNotNull, isNull, like, lte, or, sql } from
 
 import type { Invoice, InvoiceOption, ListResponse, Payout } from '../../shared/api-types';
 import { invoiceInput, listQuery, payoutInput } from '../../shared/schemas';
-import { toLatinDigits } from '../../shared/text';
+import { nextNumber, toLatinDigits } from '../../shared/text';
 import { diffFields, logActivity, logDate, logMoney } from '../activity';
 import type { Conn } from '../db';
 import { customers, invoices, payouts, suppliers, users } from '../db/schema';
@@ -218,6 +218,17 @@ export function registerInvoiceRoutes(r: Router) {
         paidMinor: i.paidMinor,
       })),
     };
+  });
+
+  /** The number a new invoice is offered: the last one recorded, counted up by one («123» → «124»). */
+  r.guarded('GET', '/api/invoices/next-number', 'invoices', 'edit', (ctx) => {
+    const last = ctx.db
+      .select({ number: invoices.number })
+      .from(invoices)
+      .orderBy(desc(invoices.id))
+      .limit(1)
+      .get();
+    return { number: last ? nextNumber(last.number) : null };
   });
 
   r.guarded('GET', '/api/invoices/:id', 'invoices', 'view', (ctx) => ({

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import type { ZodType } from 'zod';
 
 import type {
@@ -29,6 +29,7 @@ import {
   type RecordKind,
   useInvoiceOptions,
   useLookup,
+  useNextInvoiceNumber,
   useSaveCustomer,
   useSaveRecord,
   useSaveSupplier,
@@ -783,6 +784,12 @@ export function InvoiceForm({
   const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
   const [supplier, setSupplier] = useState<number | null>(record?.supplierId ?? null);
   const [number, setNumber] = useState(record?.number ?? '');
+  // A new invoice starts with the number after the last one; whatever is typed stays.
+  const suggested = useNextInvoiceNumber(!record).data;
+  const [numberTouched, setNumberTouched] = useState(false);
+  useEffect(() => {
+    if (!record && !numberTouched && suggested) setNumber(suggested);
+  }, [record, numberTouched, suggested]);
   const [issuedOn, setIssuedOn] = useState(record?.issuedOn ?? todayISO());
   const [currency, setCurrency] = useState(record?.currency ?? org.currencies[0] ?? 'CNY');
   const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? currency));
@@ -860,7 +867,10 @@ export function InvoiceForm({
             dir="ltr"
             autoComplete="off"
             invalid={!!f.errors.number}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) => {
+              setNumberTouched(true);
+              setNumber(e.target.value);
+            }}
           />
         </Field>
         <Field label="تاریخ فاکتور" required error={f.errors.issuedOn}>

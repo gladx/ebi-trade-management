@@ -219,6 +219,7 @@ const PATHS = {
     </>
   ),
   chart: <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />,
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   pin: <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6" />,
   chat: <path d="M4 5h16v11H9l-5 4z" />,
   paperclip: (

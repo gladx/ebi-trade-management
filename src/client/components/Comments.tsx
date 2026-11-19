@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { type Comment, photoUrl } from '../../shared/api-types';
 import {
@@ -10,7 +11,7 @@ import {
   TASK_STATUSES,
   type TaskStatus,
 } from '../../shared/comments';
-import { formatDateTime } from '../../shared/format';
+import { formatAgo, formatDateTime } from '../../shared/format';
 import { COMMENT_MAX } from '../../shared/schemas';
 import { errorMessage } from '../lib/api';
 import { useAddComment, useComments, useDeleteComment, useUpdateComment } from '../lib/queries';
@@ -25,9 +26,9 @@ import { toastError } from '../ui/toast';
 
 /** Each kind's icon and colour, the same everywhere a comment shows. */
 export const KIND_LOOK: Record<CommentKind, { icon: IconName; tone: string }> = {
-  note: { icon: 'note', tone: 'bg-surface-2 text-ink' },
-  customer: { icon: 'user', tone: 'bg-primary-soft text-primary-ink' },
-  task: { icon: 'checkCircle', tone: 'bg-warn-bg text-warn' },
+  note: { icon: 'note', tone: 'border-line bg-surface-2 text-ink' },
+  customer: { icon: 'user', tone: 'border-transparent bg-primary-soft text-primary-ink' },
+  task: { icon: 'list', tone: 'border-warn-line bg-warn-bg text-warn' },
 };
 
 export const STATUS_LOOK: Record<TaskStatus, { icon: IconName; tone: string }> = {
@@ -36,16 +37,18 @@ export const STATUS_LOOK: Record<TaskStatus, { icon: IconName; tone: string }> =
   done: { icon: 'checkCircle', tone: 'border-pos-line bg-pos-bg text-pos' },
 };
 
-/** A comment's kind as its icon alone; the word is in its tooltip and read out. */
+/** A comment's kind as a chip: its icon and its name. */
 export function KindChip({ kind }: { kind: CommentKind }) {
   const look = KIND_LOOK[kind];
   return (
     <span
-      title={COMMENT_KIND_LABELS[kind]}
-      className={cn('grid size-6 flex-none place-items-center rounded-full', look.tone)}
+      className={cn(
+        'inline-flex h-7 flex-none items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold',
+        look.tone,
+      )}
     >
       <Icon name={look.icon} className="size-3.5" />
-      <span className="sr-only">{COMMENT_KIND_LABELS[kind]}</span>
+      {COMMENT_KIND_LABELS[kind]}
     </span>
   );
 }
@@ -70,7 +73,7 @@ export function TaskStatusControl({ comment }: { comment: Pick<Comment, 'id' | '
           aria-label={`وضعیت کار: ${TASK_STATUS_LABELS[status]}`}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'inline-flex h-6 flex-none items-center gap-1 rounded-full border px-2 text-[11.5px] font-semibold',
+            'inline-flex h-7 flex-none items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold',
             look.tone,
           )}
         >
@@ -167,7 +170,14 @@ export function CommentComposer({
  * One comment: author, time, kind icon (and a task's status), its text, and a «⋯» menu: pin for everyone who
  * sees it; edit and delete (after asking) for its author.
  */
-export function CommentItem({ c, extra }: { c: Comment; extra?: React.ReactNode }) {
+export function CommentItem({
+  c,
+  subject,
+}: {
+  c: Comment;
+  /** What it is about, as a chip, and where that opens (the dashboard and the notes page). */
+  subject?: { label: string; to?: string; icon?: IconName };
+}) {
   const s = useSettings();
   const update = useUpdateComment();
   const remove = useDeleteComment();
@@ -198,83 +208,97 @@ export function CommentItem({ c, extra }: { c: Comment; extra?: React.ReactNode 
   ];
 
   return (
-    <li className="flex gap-2.5">
-      <Avatar name={c.userName} id={c.userId} src={photoUrl('user', c.userId, c.userPhoto)} size="sm" />
-      <div
-        className={cn(
-          'flex min-w-0 flex-1 flex-col gap-1 rounded-[12px] px-3 py-2',
-          c.pinned ? 'bg-warn-bg/60 ring-1 ring-warn-line' : 'bg-surface-2',
-        )}
-      >
-        {/* Who and when on the start side, stacked so a task's status never squeezes the name. */}
-        <div className="flex items-start gap-2 text-c">
-          <span className="flex min-w-0 flex-1 flex-col leading-[1.5]">
-            <b className="truncate">{c.userName}</b>
-            <span className="text-[11px] text-muted">
-              {formatDateTime(c.createdAt, s)}
+    <li
+      className={cn(
+        'flex flex-col gap-2 rounded-[16px] border bg-surface px-3.5 py-3',
+        c.pinned ? 'border-warn-line bg-warn-bg/40' : 'border-line',
+      )}
+    >
+      {/* Who and how long ago, the kind, a task's status and the subject; the link and the menu on the far side. */}
+      <div className="flex items-start gap-2.5">
+        <Avatar name={c.userName} id={c.userId} src={photoUrl('user', c.userId, c.userPhoto)} size="sm" />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <span className="flex min-w-0 flex-col leading-[1.45]">
+            <b className="truncate text-[13.5px]">{c.userName}</b>
+            <span className="text-[11.5px] text-muted" title={formatDateTime(c.createdAt, s)}>
+              {formatAgo(c.createdAt, s)}
               {c.edited && ' · ویرایش‌شده'}
             </span>
           </span>
-          <span className="flex flex-none items-center gap-1">
-            <KindChip kind={c.kind} />
-            {c.pinned && <Icon name="pin" size="s" className="text-warn" />}
-            {c.kind === 'task' && <TaskStatusControl comment={c} />}
-            <Menu
-              items={items}
-              trigger={
-                <button
-                  type="button"
-                  aria-label="گزینه‌های یادداشت"
-                  className="-me-1.5 grid size-7 place-items-center rounded-[8px] text-muted hover:bg-surface hover:text-ink"
-                >
-                  <Icon name="moreV" size="s" />
-                </button>
-              }
-            />
-          </span>
+          <KindChip kind={c.kind} />
+          {c.kind === 'task' && <TaskStatusControl comment={c} />}
+          {subject && (
+            <span className="inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-full border border-primary/30 bg-primary-soft/50 px-2.5 text-[12px] font-semibold text-primary-ink">
+              <Icon name={subject.icon ?? 'file'} className="size-3.5 flex-none" />
+              <span className="truncate">{subject.label}</span>
+            </span>
+          )}
+          {c.pinned && <Icon name="pin" size="s" className="text-warn" />}
         </div>
-        {editing ? (
-          <div className="flex flex-col gap-2 [&>span]:min-h-12 [&>span]:py-2.5">
-            <Textarea
-              value={draft}
-              rows={1}
-              maxLength={COMMENT_MAX}
-              aria-label="متن یادداشت"
-              className="field-sizing-content max-h-60"
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                loading={update.isPending}
-                disabled={!draft.trim() || draft.trim() === c.body}
-                onClick={() =>
-                  update.mutate(
-                    { id: c.id, body: draft },
-                    { onSuccess: () => setEditing(false), onError: fail },
-                  )
-                }
+        <span className="-me-1.5 flex flex-none items-center">
+          {subject?.to && (
+            <Link
+              to={subject.to}
+              aria-label={`باز کردن ${subject.label}`}
+              className="grid size-8 place-items-center rounded-[8px] text-primary hover:bg-primary-soft"
+            >
+              <Icon name="external" size="s" />
+            </Link>
+          )}
+          <Menu
+            items={items}
+            trigger={
+              <button
+                type="button"
+                aria-label="گزینه‌های یادداشت"
+                className="grid size-8 place-items-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-ink"
               >
-                ذخیره
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
-                انصراف
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <p
-            className={cn(
-              'text-[14px] leading-[1.8] break-words whitespace-pre-line',
-              c.kind === 'task' && c.status === 'done' && 'text-muted line-through',
-            )}
-            dir="auto"
-          >
-            {c.body}
-          </p>
-        )}
-        {extra}
+                <Icon name="moreV" />
+              </button>
+            }
+          />
+        </span>
       </div>
+      {editing ? (
+        <div className="flex flex-col gap-2 [&>span]:min-h-12 [&>span]:py-2.5">
+          <Textarea
+            value={draft}
+            rows={1}
+            maxLength={COMMENT_MAX}
+            aria-label="متن یادداشت"
+            className="field-sizing-content max-h-60"
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              loading={update.isPending}
+              disabled={!draft.trim() || draft.trim() === c.body}
+              onClick={() =>
+                update.mutate(
+                  { id: c.id, body: draft },
+                  { onSuccess: () => setEditing(false), onError: fail },
+                )
+              }
+            >
+              ذخیره
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              انصراف
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p
+          className={cn(
+            'text-[14.5px] leading-[1.9] break-words whitespace-pre-line',
+            c.kind === 'task' && c.status === 'done' && 'text-muted line-through',
+          )}
+          dir="auto"
+        >
+          {c.body}
+        </p>
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

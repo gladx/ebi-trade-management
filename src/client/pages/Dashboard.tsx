@@ -46,7 +46,8 @@ export function DashboardPage() {
 
   return (
     <Page
-      title={`${me.name} (${me.role.name})`}
+      // The role is named for managers (the technical manager and those who see the users), not for staff.
+      title={me.role.system || can('users') ? `${me.name} (${me.role.name})` : me.name}
       top={
         // Phones have no sidebar: the brand heads the home page.
         <div className="border-b border-line pb-3 lg:hidden">

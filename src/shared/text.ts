@@ -99,3 +99,17 @@ export function numberToWords(n: number): string {
   }
   return groups.join(' و ');
 }
+
+/**
+ * The number after an invoice number: its last run of digits plus one, keeping what comes before and after
+ * it and its zero padding — «123» → «124», «KG-1405-0817» → «KG-1405-0818», «0099» → «0100». Persian digits
+ * count as digits; the result uses Latin ones. Null when there is no digit to count up.
+ */
+export function nextNumber(last: string): string | null {
+  const latin = toLatinDigits(last.trim());
+  const m = /^(.*?)(\d+)(\D*)$/.exec(latin);
+  if (!m) return null;
+  const [, head, digits, tail] = m;
+  const next = (BigInt(digits!) + 1n).toString().padStart(digits!.length, '0');
+  return `${head}${next}${tail}`;
+}

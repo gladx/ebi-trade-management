@@ -15,40 +15,31 @@ import { useSettings } from '../lib/settings';
 import { Button } from '../ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '../ui/display';
 import { Segmented, Select } from '../ui/form';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { toastError } from '../ui/toast';
 import { CommentComposer, CommentItem } from './Comments';
 import { Panel } from './table';
 
-/** Where a note points: its record (opened on the customer's page), its customer, or nowhere. */
-function TargetLink({ n }: { n: NoteItem }) {
+/**
+ * What a note is about, as the chip and link of its card: its record (opened on the customer's page) or its
+ * customer; a general note has none. Without the customer's page the subject is named but not linked.
+ */
+function useSubject() {
   const can = useCan();
-  // A general note is about nothing in particular: no line at all.
-  if (n.entity === 'general') return null;
-  const label =
-    n.entity === 'customer'
-      ? `مشتری: ${n.target.customerName ?? '—'}`
-      : `${n.target.label ?? COMMENT_TARGET_LABELS[n.entity]}${n.target.customerName ? ` · ${n.target.customerName}` : ''}`;
-  const to =
-    n.target.customerId &&
-    (n.entity === 'customer'
-      ? `/customers/${n.target.customerId}`
-      : `/customers/${n.target.customerId}?open=${n.entity}-${n.entityId}`);
-  const chip = (
-    <>
-      <Icon name={n.entity === 'customer' ? 'user' : 'file'} size="s" />
-      <span className="truncate">{label}</span>
-    </>
-  );
-  // The link needs the customer's page; without it the subject is only named.
-  return to && can('customers') ? (
-    <Link to={to} className="inline-flex max-w-full items-center gap-1 self-start text-c font-semibold">
-      {chip}
-      <Icon name="chevLeft" size="s" />
-    </Link>
-  ) : (
-    <span className="inline-flex max-w-full items-center gap-1 self-start text-c text-muted">{chip}</span>
-  );
+  return (n: NoteItem): { label: string; to?: string; icon?: IconName } | undefined => {
+    if (n.entity === 'general') return undefined;
+    const label =
+      n.entity === 'customer'
+        ? (n.target.customerName ?? COMMENT_TARGET_LABELS.customer)
+        : `${n.target.label ?? COMMENT_TARGET_LABELS[n.entity]}${n.target.customerName ? ` · ${n.target.customerName}` : ''}`;
+    const to =
+      n.target.customerId && can('customers')
+        ? n.entity === 'customer'
+          ? `/customers/${n.target.customerId}`
+          : `/customers/${n.target.customerId}?open=${n.entity}-${n.entityId}`
+        : undefined;
+    return { label, to, icon: n.entity === 'customer' ? 'user' : 'file' };
+  };
 }
 
 /** How much of the notes list to show. */
@@ -60,6 +51,7 @@ type NotesFilter = 'all' | 'open' | 'pinned';
  */
 export function NotesFeed() {
   const s = useSettings();
+  const subject = useSubject();
   const [params, setParams] = useSearchParams();
   const filter = (
     ['open', 'pinned'].includes(params.get('show') ?? '') ? params.get('show') : 'all'
@@ -131,7 +123,7 @@ export function NotesFeed() {
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((n) => (
-            <CommentItem key={n.id} c={n} extra={<TargetLink n={n} />} />
+            <CommentItem key={n.id} c={n} subject={subject(n)} />
           ))}
         </ul>
       )}
@@ -152,6 +144,7 @@ export function NotesFeed() {
 /** «یادداشت‌ها» on the dashboard: the pinned ones and the newest few, with the way to all of them. */
 export function NotesPanel() {
   const s = useSettings();
+  const subject = useSubject();
   const notes = useNotes({ pinnedFirst: '1', limit: 5 });
   const items = notes.data?.pages[0]?.items ?? [];
   const openTasks = notes.data?.pages[0]?.openTasks ?? 0;
@@ -180,7 +173,7 @@ export function NotesPanel() {
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((n) => (
-            <CommentItem key={n.id} c={n} extra={<TargetLink n={n} />} />
+            <CommentItem key={n.id} c={n} subject={subject(n)} />
           ))}
         </ul>
       )}

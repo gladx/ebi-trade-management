@@ -34,3 +34,43 @@ describe('numbers in words', () => {
     expect(amountInWords(10_000, 'USD')).toBe('صد دلار');
   });
 });
+
+import { nextNumber } from '../../src/shared/text';
+
+describe('the next invoice number', () => {
+  test.each([
+    ['123', '124'],
+    ['۱۲۳', '124'],
+    ['KG-1405-0817', 'KG-1405-0818'],
+    ['0099', '0100'],
+    ['999', '1000'],
+    ['INV-7/A', 'INV-8/A'],
+    ['PI-2231', 'PI-2232'],
+  ])('%s → %s', (last, next) => {
+    expect(nextNumber(last)).toBe(next);
+  });
+
+  test('nothing to count up', () => {
+    expect(nextNumber('بدون شماره')).toBeNull();
+    expect(nextNumber('')).toBeNull();
+  });
+});
+
+import { formatAgo } from '../../src/shared/format';
+
+describe('how long ago', () => {
+  const now = Date.parse('2026-11-19T12:00:00Z');
+  const ago = (ms: number) => formatAgo(new Date(now - ms).toISOString(), { digits: 'latin' }, now);
+  const MIN = 60_000;
+  test.each([
+    [10_000, 'همین حالا'],
+    [5 * MIN, '5 دقیقه قبل'],
+    [3 * 60 * MIN, '3 ساعت قبل'],
+    [26 * 60 * MIN, 'دیروز'],
+    [20 * 24 * 60 * MIN, '20 روز قبل'],
+    [65 * 24 * 60 * MIN, '2 ماه قبل'],
+    [400 * 24 * 60 * MIN, '1 سال قبل'],
+  ])('%d ms', (ms, words) => {
+    expect(ago(ms)).toBe(words);
+  });
+});
