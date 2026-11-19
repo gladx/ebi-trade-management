@@ -16,7 +16,7 @@ import { toast, toastError } from '../ui/toast';
 
 export function DepositsPage() {
   return (
-    <Page title="واریزی‌ها" subtitle="واریزهای تومانی مشتریان و دریافت‌های نقدی ارزی">
+    <Page title="واریزی‌ها">
       <DepositList />
     </Page>
   );
@@ -24,7 +24,7 @@ export function DepositsPage() {
 
 export function HavalehsPage() {
   return (
-    <Page title="حواله‌ها" subtitle="تبدیل تومان مشتری به ارز با نرخ روز">
+    <Page title="حواله‌ها">
       <HavalehList />
     </Page>
   );
@@ -32,7 +32,7 @@ export function HavalehsPage() {
 
 export function PayoutsPage() {
   return (
-    <Page title="پرداخت‌های ارزی" subtitle="ارزی که برای مشتری به فروشندگان پرداخت شده است">
+    <Page title="پرداخت‌های ارزی">
       <PayoutList />
     </Page>
   );
@@ -40,7 +40,7 @@ export function PayoutsPage() {
 
 export function InvoicesPage() {
   return (
-    <Page title="فاکتورها" subtitle="فاکتور فروشندگان برای هر مشتری و وضعیت پرداخت آن">
+    <Page title="فاکتورها">
       <InvoiceList />
     </Page>
   );
@@ -87,7 +87,7 @@ export function SuppliersPage() {
   return (
     <Page
       title="فروشندگان"
-      subtitle="فروشگاه‌ها و دریافت‌کنندگان ارز در چین"
+
       actions={
         canEdit && (
           <Button icon="plus" onClick={() => setForm({ record: null })}>

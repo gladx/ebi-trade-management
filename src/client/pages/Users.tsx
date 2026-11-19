@@ -406,7 +406,6 @@ export function UsersPage() {
   return (
     <Page
       title="کاربران و نقش‌ها"
-      subtitle="هر کاربر یک نقش دارد و نقش تعیین می‌کند کدام بخش‌ها را ببیند یا تغییر دهد. نقش‌ها را مدیر سیستم تعریف می‌کند."
       actions={
         (tab === 'users' ? canEdit : isSystem) &&
         (tab === 'users' ? (

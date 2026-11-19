@@ -247,7 +247,7 @@ function Organisation() {
 
   return (
     <Panel title="تنظیمات سازمان">
-      <Field label="نام سازمان" hint="بالای صورتحساب‌ها و در منوی کناری می‌آید.">
+      <Field label="نام سازمان">
         <TextInput value={orgName} disabled={!editable} onChange={(e) => setOrgName(e.target.value)} />
       </Field>
       <div className="flex flex-col gap-2">

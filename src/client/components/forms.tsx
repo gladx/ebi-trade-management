@@ -276,7 +276,7 @@ export function CustomerForm({ record, onClose }: { record?: Customer | null; on
             data-autofocus
           />
         </Field>
-        <Field label="کد مشتری" required error={f.errors.code} hint="روی صورتحساب چاپ می‌شود؛ مثل ۷۴۰">
+        <Field label="کد مشتری" required error={f.errors.code}>
           <TextInput
             value={code}
             dir="ltr"
@@ -335,7 +335,7 @@ export function SupplierForm({ record, onClose }: { record?: Supplier | null; on
       <Field label="نام فروشنده یا دریافت‌کننده" required error={f.errors.name}>
         <TextInput value={name} invalid={!!f.errors.name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="یادداشت" optional error={f.errors.note} hint="شمارهٔ حساب، شهر، کالا…">
+      <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormDialog>
@@ -430,7 +430,7 @@ export function DepositForm({
         <Field label="تاریخ واریز" required error={f.errors.occurredOn}>
           <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
         </Field>
-        <Field label="ارز" hint="واریز بانکی تومان است؛ برای دریافت نقدی، ارز آن را انتخاب کنید.">
+        <Field label="ارز">
           <CurrencyPicker
             toman
             value={currency}
@@ -451,7 +451,7 @@ export function DepositForm({
             invalid={!!f.errors.amountMinor}
           />
         </Field>
-        <Field label="کد پیگیری" optional error={f.errors.trackingCode} hint="صفر ابتدای کد حفظ می‌شود.">
+        <Field label="کد پیگیری" optional error={f.errors.trackingCode}>
           <TextInput
             value={trackingCode}
             dir="ltr"
@@ -555,7 +555,6 @@ export function HavalehForm({
       label={`مبلغ ${currencyName(currency)}`}
       required={status === 'closed' || fixedSide === 'foreign'}
       error={f.errors.amountMinor}
-      hint={fixedSide === 'toman' ? 'از مبلغ تومانی و نرخ محاسبه می‌شود؛ قابل تغییر است.' : undefined}
     >
       <AmountInput
         value={amount}
@@ -571,7 +570,6 @@ export function HavalehForm({
       label="معادل تومان"
       required={status === 'closed' || fixedSide === 'toman'}
       error={f.errors.baseAmountMinor}
-      hint={fixedSide === 'foreign' ? 'از مبلغ ارزی و نرخ محاسبه می‌شود؛ قابل تغییر است.' : undefined}
     >
       <AmountInput
         value={base}
@@ -827,7 +825,7 @@ export function InvoiceForm({
           />
         </Field>
       </div>
-      <Field label="شرح" optional error={f.errors.note} hint="کالا، شمارهٔ سفارش…">
+      <Field label="شرح" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormDialog>

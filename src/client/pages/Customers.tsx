@@ -271,10 +271,6 @@ export function CustomerPage() {
             ))}
           </ul>
         )}
-        <p className="text-c text-muted">
-          بستانکار یعنی مشتری نزد ما طلب دارد (واریز بیشتر از حواله، یا ارز پرداخت‌نشده)؛ بدهکار یعنی بیش از
-          موجودی‌اش خرج شده است.
-        </p>
         {customer.note && <p className="rounded-[10px] bg-surface-2 px-3 py-2 text-s">{customer.note}</p>}
       </Panel>
 

@@ -98,7 +98,7 @@ export function ActivityPage() {
   const filtered = !!(params.q || userId || params.entity || params.action || from || to);
 
   return (
-    <Page title="لاگ فعالیت" subtitle="ورود و خروج‌ها و هر ثبت، ویرایش و حذف، با نام کاربر و زمان آن">
+    <Page title="لاگ فعالیت">
       <Toolbar>
         <TextInput
           icon="search"
