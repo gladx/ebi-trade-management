@@ -224,12 +224,8 @@ export function Page({
             <h1 className="truncate text-h1">{title}</h1>
             {subtitle && <span className="text-s text-muted">{subtitle}</span>}
           </div>
-          {/* Phones: the actions take their own row, so a long title is not squeezed beside them. */}
-          {actions && (
-            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto [&>*:first-child]:max-lg:flex-1">
-              {actions}
-            </div>
-          )}
+          {/* Beside the title; they wrap under it only when the title leaves no room. */}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
         {children}
       </div>

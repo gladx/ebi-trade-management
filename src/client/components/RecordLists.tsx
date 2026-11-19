@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { Deposit, Havaleh, Invoice, Payout } from '../../shared/api-types';
 import { HAVALEH_STATUS_LABELS, INVOICE_STATUS_LABELS, invoiceStatus } from '../../shared/balance';
 import { BASE_CURRENCY } from '../../shared/currencies';
-import { applyDigits, formatDate } from '../../shared/format';
+import { applyDigits, formatDate, formatNumber } from '../../shared/format';
 import type { Section } from '../../shared/permissions';
 import type { ListQuery } from '../../shared/schemas';
 import { Toolbar } from '../app/Shell';
@@ -71,9 +71,13 @@ function Clip({ count }: { count: number }) {
   const s = useSettings();
   if (count === 0) return null;
   return (
-    <span className="inline-flex items-center gap-0.5 text-c text-muted" title="رسید پیوست دارد">
+    <span
+      className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 px-1.5 text-c font-semibold text-muted"
+      title={`${count} رسید پیوست دارد`}
+    >
       <Icon name="paperclip" size="s" />
       {applyDigits(String(count), s)}
+      <span className="sr-only"> رسید</span>
     </span>
   );
 }
@@ -133,6 +137,8 @@ function RecordList<K extends RecordKind, T extends Row>({
   const [deleted, setDeleted] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<FormState<T>>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const s = useSettings();
   const [removing, setRemoving] = useState<T | null>(null);
 
   const params: ListQuery = {
@@ -150,6 +156,19 @@ function RecordList<K extends RecordKind, T extends Row>({
   const remove = useDeleteRecord(kind);
   const restore = useRestoreRecord(kind);
   const rows = list.data?.items as T[] | undefined;
+  /** Filters set besides the search box, counted on the «فیلترها» button. */
+  const activeFilters = [customer, supplier, currency, params.status, from, to, deleted || null].filter(
+    (v) => v != null,
+  ).length;
+  const clearFilters = () => {
+    setCustomer(null);
+    setSupplier(null);
+    setCurrency(undefined);
+    setStatus('all');
+    setFrom(undefined);
+    setTo(undefined);
+    setDeleted(false);
+  };
   const filtered = !!(params.q || customer || supplier || currency || params.status || from || to);
   const canEdit = can(section, 'edit');
   const canDelete = can(section, 'delete');
@@ -185,77 +204,101 @@ function RecordList<K extends RecordKind, T extends Row>({
 
   return (
     <div className="flex flex-col gap-3">
-      <Toolbar>
+      {/* Search and «ثبت» always; the other filters fold away behind «فیلترها». */}
+      <div className="flex items-center gap-2">
         <TextInput
           icon="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="جستجو…"
           aria-label={`جستجو در ${noun}‌ها`}
-          boxClassName="col-span-2 h-11 lg:w-60"
+          boxClassName="h-11 min-w-0 flex-1 lg:max-w-80 lg:flex-none lg:w-72"
         />
-        {!customerId && (
-          <OptionPicker
-            options={(lookup.data?.customers ?? []).map((c) => ({
-              id: c.id,
-              label: c.name,
-              hint: c.code,
-              keywords: c.code,
-            }))}
-            value={customer}
-            onChange={setCustomer}
-            placeholder="همهٔ مشتریان"
-            clearable="همهٔ مشتریان"
-            searchPlaceholder="نام یا کد مشتری"
-            className="h-11 lg:w-52"
-          />
-        )}
-        {supplierFilter && (
-          <OptionPicker
-            options={(lookup.data?.suppliers ?? []).map((sp) => ({ id: sp.id, label: sp.name }))}
-            value={supplier}
-            onChange={setSupplier}
-            placeholder="همهٔ فروشندگان"
-            clearable="همهٔ فروشندگان"
-            searchPlaceholder="نام فروشنده"
-            className="h-11 lg:w-48"
-          />
-        )}
-        <CurrencyPicker
-          value={currency}
-          onChange={setCurrency}
-          toman={toman}
-          clearable
-          className="h-11 lg:w-44"
-        />
-        {statuses && (
-          <Select
-            aria-label="وضعیت"
-            value={status}
-            onValueChange={setStatus}
-            options={[{ value: 'all', label: 'همهٔ وضعیت‌ها' }, ...statuses]}
-            className="h-11 lg:w-44"
-          />
-        )}
-        <DatePicker
-          value={from}
-          onChange={setFrom}
-          placeholder="از تاریخ"
-          clearable
-          className="h-11 lg:w-40"
-        />
-        <DatePicker value={to} onChange={setTo} placeholder="تا تاریخ" clearable className="h-11 lg:w-40" />
-        {canDelete && (
-          <FilterChip on={deleted} onClick={() => setDeleted((d) => !d)} className="h-11 justify-center">
-            حذف‌شده‌ها
-          </FilterChip>
-        )}
+        <Button
+          variant={filtersOpen || activeFilters > 0 ? 'tonal' : 'outline'}
+          icon="filter"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((o) => !o)}
+          className="flex-none px-3"
+        >
+          <span className="max-sm:sr-only">فیلترها</span>
+          {activeFilters > 0 && (
+            <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] font-bold text-on-primary">
+              {formatNumber(activeFilters, s)}
+            </span>
+          )}
+        </Button>
         {canEdit && (
-          <Button icon="plus" className="col-span-2 lg:ms-auto" onClick={() => setForm({ record: null })}>
-            ثبت {noun}
+          <Button icon="plus" className="flex-none px-3 lg:ms-auto" onClick={() => setForm({ record: null })}>
+            ثبت <span className="max-sm:sr-only">{noun}</span>
           </Button>
         )}
-      </Toolbar>
+      </div>
+      {filtersOpen && (
+        <Toolbar>
+          {!customerId && (
+            <OptionPicker
+              options={(lookup.data?.customers ?? []).map((c) => ({
+                id: c.id,
+                label: c.name,
+                hint: c.code,
+                keywords: c.code,
+              }))}
+              value={customer}
+              onChange={setCustomer}
+              placeholder="همهٔ مشتریان"
+              clearable="همهٔ مشتریان"
+              searchPlaceholder="نام یا کد مشتری"
+              className="h-11 lg:w-52"
+            />
+          )}
+          {supplierFilter && (
+            <OptionPicker
+              options={(lookup.data?.suppliers ?? []).map((sp) => ({ id: sp.id, label: sp.name }))}
+              value={supplier}
+              onChange={setSupplier}
+              placeholder="همهٔ فروشندگان"
+              clearable="همهٔ فروشندگان"
+              searchPlaceholder="نام فروشنده"
+              className="h-11 lg:w-48"
+            />
+          )}
+          <CurrencyPicker
+            value={currency}
+            onChange={setCurrency}
+            toman={toman}
+            clearable
+            className="h-11 lg:w-44"
+          />
+          {statuses && (
+            <Select
+              aria-label="وضعیت"
+              value={status}
+              onValueChange={setStatus}
+              options={[{ value: 'all', label: 'همهٔ وضعیت‌ها' }, ...statuses]}
+              className="h-11 lg:w-44"
+            />
+          )}
+          <DatePicker
+            value={from}
+            onChange={setFrom}
+            placeholder="از تاریخ"
+            clearable
+            className="h-11 lg:w-40"
+          />
+          <DatePicker value={to} onChange={setTo} placeholder="تا تاریخ" clearable className="h-11 lg:w-40" />
+          {canDelete && (
+            <FilterChip on={deleted} onClick={() => setDeleted((d) => !d)} className="h-11 justify-center">
+              حذف‌شده‌ها
+            </FilterChip>
+          )}
+          {activeFilters > 0 && (
+            <Button variant="ghost" icon="x" className="h-11" onClick={clearFilters}>
+              پاک کردن فیلترها
+            </Button>
+          )}
+        </Toolbar>
+      )}
 
       {list.data && list.data.total > 0 && !deleted && <Sums sums={list.data.sums} label={sumLabel} />}
 
@@ -386,7 +429,7 @@ export function DepositList({ customerId }: { customerId?: number }) {
       ),
     },
     { key: 'note', header: 'یادداشت', mobile: 'hide', cell: (d) => <Note text={d.note} /> },
-    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (d) => <Clip count={d.attachmentCount} /> },
+    { key: 'clip', header: 'رسید', cell: (d) => d.attachmentCount > 0 && <Clip count={d.attachmentCount} /> },
     { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (d) => <Muted>{d.createdByName}</Muted> },
   ]);
   return (
@@ -466,7 +509,7 @@ export function HavalehList({ customerId }: { customerId?: number }) {
         </span>
       ),
     },
-    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (h) => <Clip count={h.attachmentCount} /> },
+    { key: 'clip', header: 'رسید', cell: (h) => h.attachmentCount > 0 && <Clip count={h.attachmentCount} /> },
   ]);
   return (
     <RecordList
@@ -566,7 +609,7 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
         );
       },
     },
-    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (i) => <Clip count={i.attachmentCount} /> },
+    { key: 'clip', header: 'رسید', cell: (i) => i.attachmentCount > 0 && <Clip count={i.attachmentCount} /> },
   ]);
   return (
     <RecordList
@@ -627,7 +670,7 @@ export function PayoutList({ customerId }: { customerId?: number }) {
       cell: (p) => <Money minor={p.amountMinor} currency={p.currency} />,
     },
     { key: 'ref', header: 'شمارهٔ پیگیری', mobile: 'hide', cell: (p) => <Code>{p.reference}</Code> },
-    { key: 'clip', header: 'رسید', mobile: 'hide', cell: (p) => <Clip count={p.attachmentCount} /> },
+    { key: 'clip', header: 'رسید', cell: (p) => p.attachmentCount > 0 && <Clip count={p.attachmentCount} /> },
     { key: 'by', header: 'ثبت‌کننده', mobile: 'hide', cell: (p) => <Muted>{p.createdByName}</Muted> },
   ]);
   return (
@@ -659,5 +702,143 @@ function Note({ text }: { text: string | null }) {
     <span className="block max-w-[220px] truncate text-muted" title={text}>
       {text}
     </span>
+  );
+}
+
+/* ---------------------------------------------------------------- all of a customer's records */
+
+type AnyRecord =
+  | { kind: 'deposits'; date: string; record: Deposit }
+  | { kind: 'havalehs'; date: string; record: Havaleh }
+  | { kind: 'payouts'; date: string; record: Payout }
+  | { kind: 'invoices'; date: string; record: Invoice };
+
+const KIND_LOOK: Record<RecordKind, { label: string; icon: IconName; tone: string }> = {
+  deposits: { label: 'واریزی', icon: 'down', tone: 'text-pos' },
+  havalehs: { label: 'حواله', icon: 'swap', tone: 'text-primary-ink' },
+  payouts: { label: 'پرداخت ارزی', icon: 'up', tone: 'text-neg' },
+  invoices: { label: 'فاکتور', icon: 'file', tone: 'text-muted' },
+};
+
+/** Enough for a customer's page; the tabs of each kind page through more. */
+const ALL_LIMIT = 500;
+
+/**
+ * «همه»: a customer's deposits, havalehs, payouts and invoices in one list, newest first, each kind the
+ * user's role may see. A row opens its own form, as in the kind's tab.
+ */
+export function AllRecordsList({ customerId }: { customerId: number }) {
+  const can = useCan();
+  const s = useSettings();
+  const [open, setOpen] = useState<AnyRecord | null>(null);
+  const params = { customerId, limit: ALL_LIMIT };
+  const deposits = useRecords('deposits', params, can('deposits'));
+  const havalehs = useRecords('havalehs', params, can('havalehs'));
+  const payouts = useRecords('payouts', params, can('payouts'));
+  const invoices = useRecords('invoices', params, can('invoices'));
+  const queries = [deposits, havalehs, payouts, invoices].filter((q) => q.fetchStatus !== 'idle' || q.data);
+
+  const rows: AnyRecord[] = [
+    ...(deposits.data?.items ?? []).map((r) => ({
+      kind: 'deposits' as const,
+      date: r.occurredOn,
+      record: r,
+    })),
+    ...(havalehs.data?.items ?? []).map((r) => ({
+      kind: 'havalehs' as const,
+      date: r.occurredOn,
+      record: r,
+    })),
+    ...(payouts.data?.items ?? []).map((r) => ({ kind: 'payouts' as const, date: r.occurredOn, record: r })),
+    ...(invoices.data?.items ?? []).map((r) => ({ kind: 'invoices' as const, date: r.issuedOn, record: r })),
+  ].sort((a, b) =>
+    a.date === b.date ? b.record.createdAt.localeCompare(a.record.createdAt) : b.date.localeCompare(a.date),
+  );
+
+  const detail = (r: AnyRecord): ReactNode => {
+    switch (r.kind) {
+      case 'deposits':
+        return r.record.trackingCode ? (
+          <span className="inline-flex items-center gap-1 text-muted">
+            <Icon name="hash" size="s" />
+            <Code>{r.record.trackingCode}</Code>
+          </span>
+        ) : (
+          <Muted>—</Muted>
+        );
+      case 'havalehs':
+        return (
+          <span className="text-muted">
+            حوالهٔ {applyDigits(String(r.record.seq), s)} · {HAVALEH_STATUS_LABELS[r.record.status]}
+          </span>
+        );
+      case 'payouts':
+        return <span className="text-muted">{r.record.supplierName}</span>;
+      case 'invoices':
+        return (
+          <span className="text-muted">
+            <Code>{r.record.number}</Code> · {r.record.supplierName}
+          </span>
+        );
+    }
+  };
+
+  const amount = (r: AnyRecord): ReactNode => {
+    if (r.kind === 'havalehs' && r.record.amountMinor === 0) {
+      return <Money minor={r.record.baseAmountMinor} currency={BASE_CURRENCY} />;
+    }
+    return <Money minor={r.record.amountMinor} currency={r.record.currency} />;
+  };
+
+  const columns: Column<AnyRecord>[] = [
+    {
+      key: 'kind',
+      header: 'نوع',
+      mobile: 'title',
+      cell: (r) => {
+        const look = KIND_LOOK[r.kind];
+        return (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold">
+            <Icon name={look.icon} size="s" className={look.tone} />
+            {look.label}
+          </span>
+        );
+      },
+    },
+    { key: 'detail', header: 'شرح', cell: detail },
+    {
+      key: 'clip',
+      header: 'رسید',
+      cell: (r) => r.record.attachmentCount > 0 && <Clip count={r.record.attachmentCount} />,
+    },
+    { key: 'amount', header: 'مبلغ', mobile: 'side', cell: amount },
+    {
+      key: 'date',
+      header: 'تاریخ',
+      mobile: 'date',
+      icon: 'calendar',
+      cell: (r) => <DateCell iso={r.date} />,
+    },
+  ];
+
+  return (
+    <>
+      <DataTable
+        columns={columns}
+        rows={queries.every((q) => q.data) ? rows : undefined}
+        rowKey={(r) => `${r.kind}-${r.record.id}`}
+        loading={queries.some((q) => q.isPending)}
+        error={queries.some((q) => q.isError)}
+        onRetry={() => {
+          for (const q of queries) q.refetch();
+        }}
+        onRowClick={setOpen}
+        empty={{ icon: 'list', title: 'برای این مشتری هنوز رکوردی ثبت نشده است' }}
+      />
+      {open?.kind === 'deposits' && <DepositForm record={open.record} onClose={() => setOpen(null)} />}
+      {open?.kind === 'havalehs' && <HavalehForm record={open.record} onClose={() => setOpen(null)} />}
+      {open?.kind === 'payouts' && <PayoutForm record={open.record} onClose={() => setOpen(null)} />}
+      {open?.kind === 'invoices' && <InvoiceForm record={open.record} onClose={() => setOpen(null)} />}
+    </>
   );
 }

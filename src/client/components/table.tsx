@@ -131,6 +131,9 @@ export type Column<T> = {
 
 /** One value of a phone card: its icon, the header for screen readers (and as text when `labelled`). */
 function CardValue<T>({ column: c, row }: { column: Column<T>; row: T }) {
+  const value = c.cell(row);
+  // Nothing to show (no receipts): no line, not even its header for screen readers.
+  if (value == null || value === false) return null;
   return (
     <div
       className="flex min-w-0 items-center gap-1.5"
@@ -140,7 +143,7 @@ function CardValue<T>({ column: c, row }: { column: Column<T>; row: T }) {
         {c.icon && <Icon name={c.icon} size="s" />}
         <span className={c.labelled ? undefined : 'sr-only'}>{c.header}</span>
       </dt>
-      <dd className="min-w-0">{c.cell(row)}</dd>
+      <dd className="min-w-0">{value}</dd>
     </div>
   );
 }
