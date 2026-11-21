@@ -5,10 +5,10 @@
  *   bun run seed --reset    DELETES the database file first
  *
  * Demo sign-ins (development only; change or disable them before real use):
- *   sysadmin   / trade-demo-1234   «مدیر سیستم»: everything, defines users and roles, hidden from the others
- *   modir      / trade-demo-1234   «مدیر»: the whole business, sees the users
- *   hesabdar   / trade-demo-1234   «حسابدار»: records and reports; changes a record up to 10 days after recording
- *   bazbin     / trade-demo-1234   «مشاهده‌گر»: read-only
+ *   sysadmin   / password   «مدیر سیستم»: everything, defines users and roles, hidden from the others
+ *   modir      / password   «مدیر»: the whole business, sees the users
+ *   hesabdar   / password   «حسابدار»: records and reports; changes a record up to 10 days after recording
+ *   bazbin     / password   «مشاهده‌گر»: read-only
  */
 import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -22,7 +22,7 @@ import { BRAND_NAME } from '../src/shared/copy';
 import { fen, iso, SAMPLES, STAR } from './sample-data';
 import { loadSample } from './seed-samples';
 
-const DEMO_PASSWORD = 'trade-demo-1234';
+const DEMO_PASSWORD = 'password';
 const path = resolve(process.env.DATABASE_PATH ?? 'data/trade.db');
 
 if (process.argv.includes('--reset')) {
