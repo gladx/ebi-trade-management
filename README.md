@@ -24,7 +24,7 @@
 
 ## راه‌اندازی
 
-راه‌اندازی روی سرور Ubuntu: [DEPLOY.md](DEPLOY.md).
+راه‌اندازی روی سرور Ubuntu: [DEPLOY.md](DEPLOY.md). بکاپ با restic و Google Drive: [BACKUP.md](BACKUP.md).
 
 به [Bun](https://bun.sh) نسخهٔ ۱٫۴ یا بالاتر نیاز دارد.
 
