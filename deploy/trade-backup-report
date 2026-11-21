@@ -1,0 +1,380 @@
+#!/bin/bash
+# trade-backup-report [--no-restore]
+#
+# The live database, the backup timers, the snapshots of both restic repositories, and a restore test of the
+# latest Google Drive snapshot into a temporary folder (the app is not touched). Run on the server with sudo.
+# See BACKUP.md. Exit status 1 when the restore test fails.
+#
+# The paths can be overridden for a test: LIVE_DB, ENV_FILE, TMP_BASE, APP_USER, SHOW (rows per repository).
+
+set -uo pipefail
+
+LIVE_DB=${LIVE_DB:-/var/lib/trade/trade.db}
+ENV_FILE=${ENV_FILE:-/etc/trade-backup/env}
+TMP_BASE=${TMP_BASE:-/var/tmp}
+APP_USER=${APP_USER:-trade}
+SHOW=${SHOW:-12}
+W=66
+
+restore=1
+for arg in "$@"; do
+  case "$arg" in
+    --no-restore) restore=0 ;;
+    -h | --help)
+      sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "unknown option: $arg (try --help)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+# ── look ────────────────────────────────────────────────────────────────────────────────────────────────
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  B=$'\e[1m' D=$'\e[2m' R=$'\e[31m' G=$'\e[32m' Y=$'\e[33m' C=$'\e[36m' N=$'\e[0m'
+else
+  B='' D='' R='' G='' Y='' C='' N=''
+fi
+OK="${G}✔${N}" BAD="${R}✘${N}" WARN="${Y}▲${N}"
+failures=0
+warnings=0
+
+line() { printf '%s' "$1"; printf "${2}%.0s" $(seq 1 "$3"); printf '%s\n' "$4"; }
+section() { printf '\n %s%s%s  %s%s%s\n' "$B$C" "$1" "$N" "$D" "${2:-}" "$N"; }
+kv() { printf '   %s%-14s%s %s\n' "$D" "$1" "$N" "$2"; }
+ok() { printf '   %s %s\n' "$OK" "$1"; }
+bad() {
+  printf '   %s %s%s%s\n' "$BAD" "$R" "$1" "$N"
+  failures=$((failures + 1))
+}
+warn() {
+  printf '   %s %s%s%s\n' "$WARN" "$Y" "$1" "$N"
+  warnings=$((warnings + 1))
+}
+
+human() {
+  awk -v b="${1:-0}" 'BEGIN { split("B KB MB GB TB", u, " "); i = 1
+    while (b >= 1024 && i < 5) { b /= 1024; i++ }
+    if (i == 1) printf "%d B", b; else printf "%.1f %s", b, u[i] }'
+}
+group() {
+  awk -v n="${1:-0}" 'BEGIN { s = sprintf("%d", n); sign = ""
+    if (substr(s, 1, 1) == "-") { sign = "-"; s = substr(s, 2) }
+    out = ""; while (length(s) > 3) { out = "," substr(s, length(s) - 2) out; s = substr(s, 1, length(s) - 3) }
+    print sign s out }'
+}
+ago() {
+  local s=$1
+  if [ "$s" -lt 0 ]; then
+    echo "just now"
+  elif [ "$s" -lt 60 ]; then
+    echo "${s} s ago"
+  elif [ "$s" -lt 3600 ]; then
+    echo "$((s / 60)) min ago"
+  elif [ "$s" -lt 172800 ]; then
+    echo "$((s / 3600)) h $((s % 3600 / 60)) min ago"
+  else
+    echo "$((s / 86400)) days ago"
+  fi
+}
+# An ISO time (restic's, or the app's UTC one) as "local time|seconds since": SQLite does the date maths.
+when() {
+  local t
+  t=$(printf '%s' "$1" | tr -cd '0-9T:.+Z-')
+  sqlite3 :memory: "select strftime('%Y-%m-%d %H:%M', '$t', 'localtime') || '|' ||
+    (cast(strftime('%s', 'now') as int) - cast(strftime('%s', '$t') as int));"
+}
+# The first line of what restic said went wrong (newer versions say it as JSON when --json is given).
+restic_error() {
+  local m
+  m=$(jq -r 'select(.message_type == "exit_error") | .message' "$1" 2>/dev/null)
+  [ -n "$m" ] || m=$(grep -i -m 1 'fatal\|error' "$1")
+  [ -n "$m" ] || m=$(grep -v '^$' "$1" | tail -1)
+  printf '%s' "$m" | head -1
+}
+size_of() { if [ -f "$1" ]; then wc -c <"$1" | tr -d ' '; else echo 0; fi; }
+# The live database is read as the app's user: a root sqlite3 could leave root-owned -wal/-shm files behind.
+as_app() {
+  if [ "$(id -u)" -eq 0 ] && id "$APP_USER" >/dev/null 2>&1; then
+    runuser -u "$APP_USER" -- "$@"
+  else
+    "$@"
+  fi
+}
+
+# ── preflight ───────────────────────────────────────────────────────────────────────────────────────────
+for cmd in restic sqlite3 jq awk; do
+  if ! command -v "$cmd" >/dev/null; then
+    echo "${R}missing: $cmd${N}  (sudo apt install -y restic sqlite3 jq)" >&2
+    exit 2
+  fi
+done
+if [ ! -r "$ENV_FILE" ]; then
+  echo "${R}cannot read $ENV_FILE${N}  (run with sudo)" >&2
+  exit 2
+fi
+set -a
+# shellcheck disable=SC1090
+. "$ENV_FILE"
+set +a
+: "${LOCAL_REPO:?LOCAL_REPO is not set in $ENV_FILE}" "${REMOTE_REPO:?REMOTE_REPO is not set in $ENV_FILE}"
+started=$(date +%s)
+
+# ── header ──────────────────────────────────────────────────────────────────────────────────────────────
+title="NASAB CARGO  |  backup report"
+sub="$(hostname)  |  $(date '+%Y-%m-%d %H:%M %Z')"
+echo
+printf '%s' "$C"
+line '╭' '─' $W '╮'
+printf '│  %s%-*s%s%s│\n' "$B" $((W - 2)) "$title" "$N" "$C"
+printf '│  %s%-*s%s%s│\n' "$D" $((W - 2)) "$sub" "$N" "$C"
+line '╰' '─' $W '╯'
+printf '%s' "$N"
+
+# ── live database ───────────────────────────────────────────────────────────────────────────────────────
+section "LIVE DATABASE" "$LIVE_DB"
+if [ ! -f "$LIVE_DB" ]; then
+  bad "not found"
+else
+  db_size=$(size_of "$LIVE_DB")
+  wal_size=$(size_of "$LIVE_DB-wal")
+  IFS='|' read -r customers customers_off suppliers deposits havalehs havalehs_open invoices payouts \
+    receipts receipts_bytes receipts_deleted photos notes tasks_open users users_all statements \
+    activity last_activity free_pages page_size <<<"$(as_app sqlite3 -batch -noheader "$LIVE_DB" "
+      select
+        (select count(*) from customers), (select count(*) from customers where disabled_at is not null),
+        (select count(*) from suppliers),
+        (select count(*) from deposits where deleted_at is null),
+        (select count(*) from havalehs where deleted_at is null),
+        (select count(*) from havalehs where deleted_at is null and status = 'open'),
+        (select count(*) from invoices where deleted_at is null),
+        (select count(*) from payouts where deleted_at is null),
+        (select count(*) from attachments where deleted_at is null),
+        (select coalesce(sum(size), 0) from attachments),
+        (select count(*) from attachments where deleted_at is not null),
+        (select count(*) from photos),
+        (select count(*) from comments where deleted_at is null),
+        (select count(*) from comments where deleted_at is null and kind = 'task' and status <> 'done'),
+        (select count(*) from users where disabled_at is null), (select count(*) from users),
+        (select count(*) from statements),
+        (select count(*) from activity_log), (select coalesce(max(created_at), '') from activity_log),
+        (select freelist_count from pragma_freelist_count), (select page_size from pragma_page_size);" 2>&1)"
+  if ! [[ "${customers:-}" =~ ^[0-9]+$ ]]; then
+    bad "cannot read it: ${customers:-}"
+  else
+    kv "size" "${B}$(human "$db_size")${N}   ${D}+ WAL $(human "$wal_size"), unused $(human $((free_pages * page_size)))${N}"
+    kv "receipts" "$(group "$receipts") files, $(human "$receipts_bytes")   ${D}$(group "$receipts_deleted") deleted, still stored${N}"
+    kv "photos" "$(group "$photos")"
+    kv "customers" "$(group "$customers")   ${D}$(group "$customers_off") disabled${N}     ${D}suppliers${N} $(group "$suppliers")"
+    kv "deposits" "$(group "$deposits")"
+    kv "havalehs" "$(group "$havalehs")   ${D}$(group "$havalehs_open") open${N}"
+    kv "invoices" "$(group "$invoices")"
+    kv "payouts" "$(group "$payouts")"
+    kv "notes" "$(group "$notes")   ${D}$(group "$tasks_open") open tasks${N}"
+    kv "statements" "$(group "$statements") issued"
+    kv "users" "$(group "$users") active   ${D}of $(group "$users_all")${N}"
+    if [ -n "$last_activity" ]; then
+      IFS='|' read -r la_local la_secs <<<"$(when "$last_activity")"
+      kv "activity" "$(group "$activity") lines   ${D}last${N} $la_local ${D}($(ago "$la_secs"))${N}"
+    else
+      kv "activity" "0 lines"
+    fi
+  fi
+fi
+
+disk_dir=$(dirname "$LOCAL_REPO")
+[ -d "$disk_dir" ] || disk_dir=/
+read -r disk_total disk_used disk_avail disk_pct <<<"$(df -Pk "$disk_dir" | awk 'NR == 2 { print $2 * 1024, $3 * 1024, $4 * 1024, $5 }')"
+disk_line="$(human "$disk_avail") free of $(human "$disk_total")   ${D}$disk_pct used${N}"
+if [ "${disk_pct%\%}" -ge 90 ]; then
+  kv "disk" "${R}$disk_line${N}"
+  warn "the disk is almost full"
+else
+  kv "disk" "$disk_line"
+fi
+
+# ── schedule ────────────────────────────────────────────────────────────────────────────────────────────
+if command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
+  section "SCHEDULE" "systemd timers"
+  printf '   %s%-8s %-11s %-22s %s%s\n' "$D" "JOB" "RESULT" "LAST RUN" "NEXT RUN" "$N"
+  for job in local remote check; do
+    timer="trade-backup-$job.timer"
+    if [ "$(systemctl is-enabled "$timer" 2>/dev/null)" != enabled ]; then
+      printf '   %-8s %s\n' "$job" "${Y}timer not enabled${N}"
+      warnings=$((warnings + 1))
+      continue
+    fi
+    result=$(systemctl show -p Result --value "trade-backup@$job.service")
+    last=$(systemctl show -p LastTriggerUSec --value "$timer" | awk '{ print $2, substr($3, 1, 5) }')
+    next=$(systemctl show -p NextElapseUSecRealtime --value "$timer" | awk '{ print $2, substr($3, 1, 5) }')
+    [ -n "${last// /}" ] || last="never"
+    if [ "$last" = never ]; then
+      icon="${D}-${N}" colour=$D shown="never run"
+    elif [ "$result" = success ]; then
+      icon=$OK colour=$G shown="success"
+    else
+      icon=$BAD colour=$R shown="$result"
+      failures=$((failures + 1))
+    fi
+    # The icon stays out of the padded field: printf pads bytes, and "✔" is 3 bytes for 1 column.
+    printf '   %-8s %s %s%-9s%s %-22s %s\n' "$job" "$icon" "$colour" "$shown" "$N" "$last" "$next"
+  done
+fi
+
+# ── repositories ────────────────────────────────────────────────────────────────────────────────────────
+repo_report() {
+  local name=$1 repo=$2 fresh=$3 err json stats count stored raw rows latest_secs=''
+  section "$name" "$repo"
+  err=$(mktemp)
+  if ! json=$(restic -r "$repo" snapshots --host trade --json 2>"$err"); then
+    bad "cannot open: $(restic_error "$err")"
+    rm -f "$err"
+    return
+  fi
+  stats=$(restic -r "$repo" stats --mode raw-data --json 2>"$err" || echo '{}')
+  rm -f "$err"
+  count=$(jq 'length' <<<"$json")
+  stored=$(jq '.total_size // 0' <<<"$stats")
+  raw=$(jq '.total_uncompressed_size // 0' <<<"$stats")
+  if [ "$count" -eq 0 ]; then
+    warn "no snapshots yet"
+    return
+  fi
+  kv "snapshots" "${B}$count${N}"
+  if [ "$raw" -gt 0 ] && [ "$stored" -gt 0 ]; then
+    kv "stored" "$(human "$stored")   ${D}uncompressed $(human "$raw"), x$(awk -v a="$raw" -v b="$stored" 'BEGIN { printf "%.2f", a / b }')${N}"
+  else
+    kv "stored" "$(human "$stored")"
+  fi
+  printf '\n   %s%-9s  %-16s  %-18s  %10s  %10s%s\n' "$D" "ID" "TIME" "AGE" "SIZE" "ADDED" "$N"
+  rows=$(jq -r --argjson n "$SHOW" 'sort_by(.time) | reverse | .[:$n][] |
+    [.short_id, .time, (.summary.total_bytes_processed // ""), (.summary.data_added // "")] | @tsv' <<<"$json")
+  while IFS=$'\t' read -r id time total added; do
+    IFS='|' read -r local_time secs <<<"$(when "$time")"
+    [ -n "$latest_secs" ] || latest_secs=$secs
+    printf '   %s%-9s%s  %-16s  %-18s  %10s  %10s\n' "$C" "$id" "$N" "$local_time" "$(ago "$secs")" \
+      "$([ -n "$total" ] && human "$total" || echo -)" "$([ -n "$added" ] && human "$added" || echo -)"
+  done <<<"$rows"
+  if [ "$count" -gt "$SHOW" ]; then
+    local oldest
+    oldest=$(when "$(jq -r 'min_by(.time).time' <<<"$json")" | cut -d'|' -f1)
+    printf '   %s... and %d older, the oldest from %s%s\n' "$D" $((count - SHOW)) "$oldest" "$N"
+  fi
+  echo
+  if [ "$latest_secs" -le "$fresh" ]; then
+    ok "latest snapshot is $(ago "$latest_secs")"
+  else
+    warn "latest snapshot is $(ago "$latest_secs") (expected within $((fresh / 3600)) h)"
+  fi
+}
+
+repo_report "LOCAL REPOSITORY" "$LOCAL_REPO" $((5 * 3600))
+repo_report "GOOGLE DRIVE REPOSITORY" "$REMOTE_REPO" $((26 * 3600))
+
+# ── restore test ────────────────────────────────────────────────────────────────────────────────────────
+TABLES="customers suppliers deposits havalehs invoices payouts attachments comments users statements activity_log"
+label() {
+  case $1 in
+    attachments) echo receipts ;;
+    comments) echo notes ;;
+    activity_log) echo "activity log" ;;
+    *) echo "$1" ;;
+  esac
+}
+counts() {
+  local sql="" t
+  for t in $TABLES; do sql="$sql select '$t', count(*) from $t union all"; done
+  sql="${sql% union all};"
+  "$@" -batch -noheader -separator ' ' "$sql"
+}
+
+if [ $restore -eq 1 ]; then
+  section "RESTORE TEST" "latest Google Drive snapshot, into a temporary folder"
+  need=$(size_of "$LIVE_DB")
+  avail=$(df -Pk "$TMP_BASE" | awk 'NR == 2 { print $4 * 1024 }')
+  if [ "$avail" -lt $((need * 2)) ]; then
+    bad "not enough room in $TMP_BASE: $(human "$avail") free, $(human $((need * 2))) needed"
+  else
+    tmp=$(mktemp -d "$TMP_BASE/trade-restore.XXXXXX")
+    log=$(mktemp)
+    trap 'rm -rf "$tmp" "$log"' EXIT
+    t0=$(date +%s)
+    if ! restic -r "$REMOTE_REPO" restore latest --host trade --target "$tmp" >"$log" 2>&1; then
+      bad "restic restore failed: $(restic_error "$log")"
+    else
+      secs=$(($(date +%s) - t0))
+      db=$(find "$tmp" -type f -name trade.db | head -1)
+      if [ -z "$db" ]; then
+        bad "the snapshot has no trade.db"
+      else
+        dir=$(dirname "$db")
+        ok "downloaded $(human "$(du -sk "$tmp" | awk '{ print $1 * 1024 }')") in ${secs} s"
+        for f in trade.env trade.service; do
+          if [ -f "$dir/$f" ]; then ok "$f is in it"; else warn "$f is missing"; fi
+        done
+        integrity=$(sqlite3 "$db" 'pragma integrity_check;' 2>&1 | head -1)
+        if [ "$integrity" = ok ]; then ok "integrity check: ok"; else bad "integrity check: $integrity"; fi
+        fk=$(sqlite3 "$db" 'pragma foreign_key_check;' 2>&1 | wc -l | tr -d ' ')
+        if [ "$fk" -eq 0 ]; then ok "foreign keys: no broken links"; else bad "foreign keys: $fk broken links"; fi
+        m_backup=$(sqlite3 "$db" 'select count(*) from __drizzle_migrations;' 2>/dev/null)
+        m_live=$(as_app sqlite3 "$LIVE_DB" 'select count(*) from __drizzle_migrations;' 2>/dev/null)
+        if [ "$m_backup" = "$m_live" ]; then
+          ok "schema matches the live database ($m_live migrations)"
+        else
+          warn "schema differs: backup has ${m_backup:-?} migrations, live ${m_live:-?} (an update since?)"
+        fi
+        b_last=$(sqlite3 "$db" "select coalesce(max(created_at), '') from activity_log;")
+        if [ -n "$b_last" ]; then
+          IFS='|' read -r b_local b_secs <<<"$(when "$b_last")"
+          ok "covers the books up to $b_local ($(ago "$b_secs"))"
+        fi
+
+        printf '\n   %s%-14s %12s %12s %12s   (all rows, deleted ones too)%s\n' "$D" "TABLE" "BACKUP" "LIVE" "NEW SINCE" "$N"
+        live_counts=$(counts as_app sqlite3 "$LIVE_DB")
+        fewer=
+        while read -r t n; do
+          l=$(awk -v t="$t" '$1 == t { print $2 }' <<<"$live_counts")
+          l=${l:-0}
+          d=$((l - n))
+          if [ "$d" -gt 0 ]; then
+            colour=$Y since="+$(group "$d")"
+          elif [ "$d" -eq 0 ]; then
+            colour=$D since="-"
+          else
+            colour=$R since="$(group "$d")"
+            fewer="$fewer $(label "$t")"
+          fi
+          printf '   %-14s %12s %12s %s%12s%s\n' "$(label "$t")" "$(group "$n")" "$(group "$l")" "$colour" "$since" "$N"
+        done <<<"$(counts sqlite3 "$db")"
+        [ -z "$fewer" ] || bad "the live database has fewer rows than the backup in:$fewer"
+      fi
+    fi
+  fi
+fi
+
+# ── verdict ─────────────────────────────────────────────────────────────────────────────────────────────
+took=$(($(date +%s) - started))
+echo
+if [ $failures -gt 0 ]; then
+  colour=$R
+  verdict="PROBLEMS FOUND: $failures"
+elif [ $warnings -gt 0 ]; then
+  colour=$Y
+  verdict="OK, WITH $warnings WARNING(S)"
+elif [ $restore -eq 1 ]; then
+  colour=$G
+  verdict="ALL GOOD: THE BACKUP RESTORES"
+else
+  colour=$G
+  verdict="ALL GOOD (restore test skipped)"
+fi
+printf '%s' "$colour"
+line '╭' '─' $W '╮'
+printf '│  %s%-*s%s%s│\n' "$B" $((W - 2)) "$verdict" "$N" "$colour"
+printf '│  %s%-*s%s%s│\n' "$D" $((W - 2)) "took ${took} s" "$N" "$colour"
+line '╰' '─' $W '╯'
+printf '%s\n' "$N"
+
+[ $failures -eq 0 ]

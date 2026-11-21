@@ -24,7 +24,7 @@
 ## ۱. نصب
 
 ```bash
-sudo apt update && sudo apt install -y restic rclone sqlite3 curl
+sudo apt update && sudo apt install -y restic rclone sqlite3 curl jq
 ```
 
 ```bash
@@ -45,8 +45,10 @@ sudo timedatectl set-timezone Asia/Tehran && timedatectl
 sudo install -d -m 700 /etc/trade-backup
 ```
 
+پوشهٔ بکاپ‌ها: مال root، ولی کاربر `trade` باید بتواند از آن رد شود تا کپی دیتابیس را خودش بنویسد (`711`: بقیه نمی‌توانند فهرست داخلش را ببینند؛ restic مخزن را با `700` می‌سازد):
+
 ```bash
-sudo install -d -m 700 /var/backups/trade
+sudo install -d -o root -g root -m 711 /var/backups/trade
 ```
 
 ---
@@ -204,13 +206,14 @@ if [ "$target" = check ]; then
   exit 0
 fi
 
-# A consistent copy of the live database (WAL mode): never back up trade.db itself.
+# A consistent copy of the live database (WAL mode): never back up trade.db itself. It is made as the
+# app's user: sqlite3 as root could leave root-owned trade.db-wal/-shm files the app then cannot open.
 work="/var/backups/trade/work-$target"
 rm -rf "$work"
-install -d -m 700 "$work"
-sqlite3 /var/lib/trade/trade.db ".backup '$work/trade.db'"
+install -d -o trade -g trade -m 700 "$work"
+runuser -u trade -- sqlite3 /var/lib/trade/trade.db ".backup '$work/trade.db'"
 # One self-contained file: the copy leaves WAL mode, so no trade.db-wal is needed beside it.
-sqlite3 "$work/trade.db" 'PRAGMA journal_mode = DELETE;' >/dev/null
+runuser -u trade -- sqlite3 "$work/trade.db" 'PRAGMA journal_mode = DELETE;' >/dev/null
 rm -f "$work/trade.db-wal" "$work/trade.db-shm"
 result=$(sqlite3 "$work/trade.db" 'PRAGMA integrity_check;')
 if [ "$result" != ok ]; then
@@ -451,19 +454,7 @@ restic -r "$REMOTE_REPO" restore latest --target /tmp/restore
 
 ### امتحان ماهانهٔ بازگردانی
 
-ماهی یک بار، بدون دست زدن به برنامه، از Google Drive بیرون بکشید و ببینید دیتابیس باز می‌شود و داده‌های دیروز در آن هست:
-
-```bash
-rm -rf /tmp/restore && restic -r "$REMOTE_REPO" restore latest --target /tmp/restore
-```
-
-```bash
-db=/tmp/restore/var/backups/trade/work-remote/trade.db; sqlite3 "$db" 'PRAGMA integrity_check;' && sqlite3 "$db" 'SELECT max(created_at) FROM activity_log;'
-```
-
-```bash
-rm -rf /tmp/restore
-```
+ماهی یک بار `sudo trade-backup-report` را اجرا کنید (بخش ۱۰). آخرین بکاپ Google Drive را در یک پوشهٔ موقت بازگردانی می‌کند، سالم بودنش را بررسی می‌کند و با دیتابیس زنده مقایسه‌اش می‌کند. به برنامه دست نمی‌زند.
 
 ---
 
@@ -489,3 +480,44 @@ du -sh /var/backups/trade/restic
 | `wrong password or no key found`                  | `restic-password` با رمز زمان ساخت مخزن یکی نیست                                                                             |
 | خطای `token expired` یا `invalid_grant` از rclone | اجازهٔ Google پس گرفته شده یا منقضی شده: `sudo rclone --config /etc/trade-backup/rclone.conf config reconnect gdrive:`       |
 | `integrity check failed`                          | دیتابیس اصلی مشکل دارد؛ بکاپ گرفته نشده تا بکاپ‌های سالم قبلی بمانند. پیش از هر کاری از `/var/lib/trade` یک کپی بگیرید       |
+
+---
+
+## ۱۰. گزارش بکاپ‌ها و امتحان بازگردانی
+
+اسکریپت `deploy/trade-backup-report` در مخزن کد، در یک گزارش نشان می‌دهد:
+
+- **دیتابیس زنده:** حجم (و WAL و فضای بی‌استفاده)، تعداد و حجم رسیدها، عکس‌ها، مشتریان، فروشندگان، واریزی‌ها، حواله‌ها (و باز)، فاکتورها، پرداخت‌ها، یادداشت‌ها (و کارهای باز)، صورتحساب‌ها، کاربران، سطرهای لاگ و آخرین تغییر، و فضای خالی دیسک
+- **زمان‌بندی:** نتیجهٔ آخرین اجرا و زمان اجرای بعدی هر سه timer
+- **هر دو مخزن:** تعداد snapshot ها، حجم ذخیره‌شده و نسبت فشرده‌سازی، و فهرست ۱۲ snapshot آخر با زمان و سن (در restic 0.17 به بعد حجم هر کدام هم)؛ اگر آخرین بکاپ دیرتر از انتظار باشد هشدار می‌دهد
+- **امتحان بازگردانی:** آخرین snapshot Google Drive را در `/var/tmp` بیرون می‌کشد، `integrity_check` و `foreign_key_check` می‌گیرد، تعداد مایگریشن‌ها و سطرهای هر جدول را با دیتابیس زنده مقایسه می‌کند، و در پایان پوشهٔ موقت را پاک می‌کند
+
+متن‌های گزارش انگلیسی‌اند، چون ترمینال‌ها متن راست‌به‌چپ و ستون‌های فارسی را درست نشان نمی‌دهند.
+
+نصب، روی سیستم خودتان در پوشهٔ پروژه:
+
+```bash
+scp deploy/trade-backup-report ubuntu@SERVER_IP:/tmp/
+```
+
+روی سرور:
+
+```bash
+sudo install -o root -g root -m 755 /tmp/trade-backup-report /usr/local/sbin/trade-backup-report && rm /tmp/trade-backup-report
+```
+
+اجرا:
+
+```bash
+sudo trade-backup-report
+```
+
+فقط فهرست، بدون امتحان بازگردانی:
+
+```bash
+sudo trade-backup-report --no-restore
+```
+
+- پایان گزارش یکی از سه حالت است: سبز (همه‌چیز درست است)، زرد (هشدار؛ مثلاً بکاپی دیر شده) یا قرمز (مشکل؛ مثلاً بازگردانی نشد). در حالت قرمز اسکریپت با کد `1` تمام می‌شود.
+- امتحان بازگردانی به اندازهٔ دو برابر حجم دیتابیس فضای خالی در `/var/tmp` لازم دارد و از Google Drive به اندازهٔ دیتابیس دانلود می‌کند.
+- دیتابیس زنده با کاربر `trade` خوانده می‌شود، نه root.
