@@ -40,7 +40,8 @@ const invoiceCols = {
   customerName: customers.name,
   customerCode: customers.code,
   supplierId: invoices.supplierId,
-  supplierName: suppliers.name,
+  supplierText: invoices.supplierText,
+  supplierName: sql<string | null>`coalesce(${suppliers.name}, ${invoices.supplierText})`,
   number: invoices.number,
   issuedOn: invoices.issuedOn,
   currency: invoices.currency,
@@ -60,7 +61,7 @@ const invoiceRows = (db: Conn) =>
     .select(invoiceCols)
     .from(invoices)
     .innerJoin(customers, eq(customers.id, invoices.customerId))
-    .innerJoin(suppliers, eq(suppliers.id, invoices.supplierId))
+    .leftJoin(suppliers, eq(suppliers.id, invoices.supplierId))
     .leftJoin(users, eq(users.id, invoices.createdBy));
 
 export function getInvoice(db: Conn, id: number): Invoice {
@@ -70,12 +71,12 @@ export function getInvoice(db: Conn, id: number): Invoice {
 }
 
 const invoiceTitle = (i: Invoice) =>
-  `فاکتور ${i.number} «${i.supplierName}» برای «${i.customerName}» (${logMoney(i.amountMinor, i.currency)})`;
+  `فاکتور ${i.number} ${i.supplierName ? `«${i.supplierName}» ` : ''}برای «${i.customerName}» (${logMoney(i.amountMinor, i.currency)})`;
 
 const invoiceChanges = (before: Invoice, after: Invoice) =>
   diffFields(before, after, {
     customerName: ['مشتری'],
-    supplierName: ['فروشنده'],
+    supplierName: ['فروشنده', (v) => v ?? '—'],
     number: ['شماره'],
     issuedOn: ['تاریخ', logDate],
     amountMinor: ['مبلغ', (v, row) => logMoney(v, row.currency)],
@@ -90,7 +91,8 @@ const payoutCols = {
   customerName: customers.name,
   customerCode: customers.code,
   supplierId: payouts.supplierId,
-  supplierName: suppliers.name,
+  supplierText: payouts.supplierText,
+  supplierName: sql<string | null>`coalesce(${suppliers.name}, ${payouts.supplierText})`,
   invoiceId: payouts.invoiceId,
   invoiceNumber: invoices.number,
   occurredOn: payouts.occurredOn,
@@ -111,7 +113,7 @@ const payoutRows = (db: Conn) =>
     .select(payoutCols)
     .from(payouts)
     .innerJoin(customers, eq(customers.id, payouts.customerId))
-    .innerJoin(suppliers, eq(suppliers.id, payouts.supplierId))
+    .leftJoin(suppliers, eq(suppliers.id, payouts.supplierId))
     .leftJoin(invoices, eq(invoices.id, payouts.invoiceId))
     .leftJoin(users, eq(users.id, payouts.createdBy));
 
@@ -122,12 +124,12 @@ export function getPayout(db: Conn, id: number): Payout {
 }
 
 const payoutTitle = (p: Payout) =>
-  `پرداخت ${logMoney(p.amountMinor, p.currency)} به «${p.supplierName}» برای «${p.customerName}»`;
+  `پرداخت ${logMoney(p.amountMinor, p.currency)}${p.supplierName ? ` به «${p.supplierName}»` : ''} برای «${p.customerName}»`;
 
 const payoutChanges = (before: Payout, after: Payout) =>
   diffFields(before, after, {
     customerName: ['مشتری'],
-    supplierName: ['دریافت‌کننده'],
+    supplierName: ['دریافت‌کننده', (v) => v ?? '—'],
     invoiceNumber: ['فاکتور'],
     occurredOn: ['تاریخ', logDate],
     amountMinor: ['مبلغ', (v, row) => logMoney(v, row.currency)],
@@ -138,13 +140,16 @@ const payoutChanges = (before: Payout, after: Payout) =>
 /** A payout's invoice must be live and of the same customer, supplier and currency. */
 function checkInvoice(
   db: Conn,
-  input: { invoiceId: number | null; customerId: number; supplierId: number; currency: string },
+  input: { invoiceId: number | null; customerId: number; supplierId: number | null; currency: string },
 ) {
   if (input.invoiceId === null) return;
   const inv = db.select().from(invoices).where(eq(invoices.id, input.invoiceId)).get();
   if (!inv || inv.deletedAt) throw invalid('invoiceId', 'فاکتور پیدا نشد.');
   if (inv.customerId !== input.customerId) throw invalid('invoiceId', 'این فاکتور برای مشتری دیگری است.');
-  if (inv.supplierId !== input.supplierId) throw invalid('invoiceId', 'این فاکتور از فروشندهٔ دیگری است.');
+  // Only two sellers picked from the list can disagree; a typed or empty one is not compared.
+  if (inv.supplierId !== null && input.supplierId !== null && inv.supplierId !== input.supplierId) {
+    throw invalid('invoiceId', 'این فاکتور از فروشندهٔ دیگری است.');
+  }
   if (inv.currency !== input.currency) throw invalid('currency', 'ارز پرداخت با ارز فاکتور یکی نیست.');
 }
 
@@ -171,6 +176,7 @@ export function registerInvoiceRoutes(r: Router) {
             like(invoices.note, term),
             like(customers.name, term),
             like(suppliers.name, term),
+            like(invoices.supplierText, term),
           )
         : undefined,
     );
@@ -188,7 +194,7 @@ export function registerInvoiceRoutes(r: Router) {
       })
       .from(invoices)
       .innerJoin(customers, eq(customers.id, invoices.customerId))
-      .innerJoin(suppliers, eq(suppliers.id, invoices.supplierId))
+      .leftJoin(suppliers, eq(suppliers.id, invoices.supplierId))
       .where(where)
       .groupBy(invoices.currency)
       .all();
@@ -212,6 +218,7 @@ export function registerInvoiceRoutes(r: Router) {
         id: i.id,
         number: i.number,
         supplierId: i.supplierId,
+        supplierText: i.supplierText,
         supplierName: i.supplierName,
         currency: i.currency,
         amountMinor: i.amountMinor,
@@ -238,7 +245,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('POST', '/api/invoices', 'invoices', 'edit', async (ctx) => {
     const input = await parseBody(ctx, invoiceInput);
     activeCustomer(ctx.db, input.customerId);
-    activeSupplier(ctx.db, input.supplierId);
+    if (input.supplierId !== null) activeSupplier(ctx.db, input.supplierId);
     const invoice = ctx.db.transaction((tx) => {
       const row = tx
         .insert(invoices)
@@ -264,10 +271,13 @@ export function registerInvoiceRoutes(r: Router) {
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) throw customerFixed();
-    if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
+    if (input.supplierId !== null && input.supplierId !== before.supplierId) {
+      activeSupplier(ctx.db, input.supplierId);
+    }
     const rebinds =
       input.customerId !== before.customerId ||
       input.supplierId !== before.supplierId ||
+      input.supplierText !== before.supplierText ||
       input.currency !== before.currency;
     if (rebinds && before.paidMinor > 0) {
       throw new ApiError(
@@ -357,6 +367,7 @@ export function registerInvoiceRoutes(r: Router) {
             like(payouts.note, term),
             like(customers.name, term),
             like(suppliers.name, term),
+            like(payouts.supplierText, term),
           )
         : undefined,
     );
@@ -374,7 +385,7 @@ export function registerInvoiceRoutes(r: Router) {
       })
       .from(payouts)
       .innerJoin(customers, eq(customers.id, payouts.customerId))
-      .innerJoin(suppliers, eq(suppliers.id, payouts.supplierId))
+      .leftJoin(suppliers, eq(suppliers.id, payouts.supplierId))
       .where(where)
       .groupBy(payouts.currency)
       .all();
@@ -392,7 +403,7 @@ export function registerInvoiceRoutes(r: Router) {
   r.guarded('POST', '/api/payouts', 'payouts', 'edit', async (ctx) => {
     const input = await parseBody(ctx, payoutInput);
     activeCustomer(ctx.db, input.customerId);
-    activeSupplier(ctx.db, input.supplierId);
+    if (input.supplierId !== null) activeSupplier(ctx.db, input.supplierId);
     checkInvoice(ctx.db, input);
     const payout = ctx.db.transaction((tx) => {
       const row = tx
@@ -419,7 +430,9 @@ export function registerInvoiceRoutes(r: Router) {
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) throw customerFixed();
-    if (input.supplierId !== before.supplierId) activeSupplier(ctx.db, input.supplierId);
+    if (input.supplierId !== null && input.supplierId !== before.supplierId) {
+      activeSupplier(ctx.db, input.supplierId);
+    }
     checkInvoice(ctx.db, input);
     const payout = ctx.db.transaction((tx) => {
       tx.update(payouts)

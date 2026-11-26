@@ -15,6 +15,8 @@ import type {
   Comment,
   Customer,
   Deposit,
+  Exchanger,
+  ExchangerStatementData,
   Havaleh,
   Invoice,
   InvoiceOption,
@@ -38,6 +40,8 @@ import type {
   CustomerInput,
   CustomerPatch,
   DepositInput,
+  ExchangerInput,
+  ExchangerPatch,
   HavalehInput,
   InvoiceInput,
   ListQuery,
@@ -318,6 +322,30 @@ export function useSaveSupplier() {
   });
 }
 
+export function useExchangers(enabled = true) {
+  return useQuery({
+    queryKey: ['exchangers'],
+    queryFn: async () => (await api<{ exchangers: Exchanger[] }>('/api/exchangers')).exchangers,
+    enabled,
+  });
+}
+
+export function useSaveExchanger() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: number; input: ExchangerInput | ExchangerPatch }) =>
+      id
+        ? api<{ exchanger: Exchanger }>(`/api/exchangers/${id}`, { method: 'PATCH', body: input })
+        : api<{ exchanger: Exchanger }>('/api/exchangers', { method: 'POST', body: input }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['exchangers'] }),
+        qc.invalidateQueries({ queryKey: ['lookup'] }),
+        invalidateMoney(qc),
+      ]),
+  });
+}
+
 /* ---------------------------------------------------------------- money records */
 
 export type RecordKind = 'deposits' | 'havalehs' | 'invoices' | 'payouts';
@@ -518,6 +546,24 @@ export function useDeleteAttachment() {
 }
 
 /* ---------------------------------------------------------------- statements, reports */
+
+export function useExchangerStatementPreview(
+  exchangerId: number,
+  params: { from?: string; to?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['exchanger-statement', exchangerId, params],
+    queryFn: async () =>
+      (
+        await api<{ statement: ExchangerStatementData }>(`/api/exchangers/${exchangerId}/statement`, {
+          query: params,
+        })
+      ).statement,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
 
 export function useStatementPreview(
   customerId: number,

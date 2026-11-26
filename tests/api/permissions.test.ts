@@ -57,6 +57,7 @@ describe('roles and permissions', () => {
       '/api/payouts',
       '/api/invoices',
       '/api/suppliers',
+      '/api/exchangers',
       '/api/users',
       '/api/roles',
       '/api/activity',

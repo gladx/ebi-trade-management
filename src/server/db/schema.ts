@@ -135,6 +135,17 @@ export const suppliers = sqliteTable('suppliers', {
   updatedAt: text('updated_at').notNull().default(now),
 });
 
+/** A «صراف» (money changer) the tomans were paid in through, or the havaleh was made with. */
+export const exchangers = sqliteTable('exchangers', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  name: text().notNull(),
+  note: text(),
+  disabledAt: text('disabled_at'),
+  createdBy: integer('created_by').references(() => users.id),
+  createdAt: text('created_at').notNull().default(now),
+  updatedAt: text('updated_at').notNull().default(now),
+});
+
 /* ---------------------------------------------------------------- money records (soft-deleted only) */
 
 const audit = {
@@ -158,10 +169,12 @@ export const deposits = sqliteTable(
     amountMinor: integer('amount_minor').notNull(),
     /** As given, leading zeros kept. */
     trackingCode: text('tracking_code'),
+    exchangerId: integer('exchanger_id').references(() => exchangers.id),
     ...audit,
   },
   (t) => [
     check('deposits_amount', sql`${t.amountMinor} > 0`),
+    index('deposits_exchanger_idx').on(t.exchangerId),
     index('deposits_customer_idx').on(t.customerId, t.occurredOn),
     index('deposits_date_idx').on(t.occurredOn),
   ],
@@ -186,6 +199,7 @@ export const havalehs = sqliteTable(
     rateRials: integer('rate_rials'),
     /** Toman value in rials. */
     baseAmountMinor: integer('base_amount_minor').notNull(),
+    exchangerId: integer('exchanger_id').references(() => exchangers.id),
     ...audit,
   },
   (t) => [
@@ -197,6 +211,7 @@ export const havalehs = sqliteTable(
       sql`${t.status} = 'open' or (${t.amountMinor} > 0 and ${t.baseAmountMinor} > 0 and ${t.rateRials} > 0)`,
     ),
     uniqueIndex('havalehs_customer_seq_idx').on(t.customerId, t.seq),
+    index('havalehs_exchanger_idx').on(t.exchangerId),
     index('havalehs_date_idx').on(t.occurredOn),
   ],
 );
@@ -209,9 +224,9 @@ export const invoices = sqliteTable(
     customerId: integer('customer_id')
       .notNull()
       .references(() => customers.id),
-    supplierId: integer('supplier_id')
-      .notNull()
-      .references(() => suppliers.id),
+    /** The seller, from the list; or `supplierText`, typed on the spot; or neither. */
+    supplierId: integer('supplier_id').references(() => suppliers.id),
+    supplierText: text('supplier_text'),
     number: text().notNull(),
     issuedOn: text('issued_on').notNull(),
     currency: text().notNull(),
@@ -233,9 +248,9 @@ export const payouts = sqliteTable(
     customerId: integer('customer_id')
       .notNull()
       .references(() => customers.id),
-    supplierId: integer('supplier_id')
-      .notNull()
-      .references(() => suppliers.id),
+    /** The receiver, from the list; or `supplierText`, typed on the spot; or neither. */
+    supplierId: integer('supplier_id').references(() => suppliers.id),
+    supplierText: text('supplier_text'),
     invoiceId: integer('invoice_id').references(() => invoices.id),
     occurredOn: text('occurred_on').notNull(),
     currency: text().notNull(),
@@ -341,6 +356,7 @@ export type RoleRow = typeof roles.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type CustomerRow = typeof customers.$inferSelect;
 export type SupplierRow = typeof suppliers.$inferSelect;
+export type ExchangerRow = typeof exchangers.$inferSelect;
 export type DepositRow = typeof deposits.$inferSelect;
 export type HavalehRow = typeof havalehs.$inferSelect;
 export type InvoiceRow = typeof invoices.$inferSelect;

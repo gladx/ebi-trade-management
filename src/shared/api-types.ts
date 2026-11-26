@@ -82,6 +82,7 @@ export const ACTIVITY_ENTITIES = [
   'settings',
   'customer',
   'supplier',
+  'exchanger',
   'deposit',
   'havaleh',
   'invoice',
@@ -130,10 +131,19 @@ export type Supplier = {
   createdAt: string;
 };
 
+export type Exchanger = {
+  id: number;
+  name: string;
+  note: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+};
+
 /** Names for pickers, readable by every signed-in user whatever their role. */
 export type Lookup = {
   customers: { id: number; code: string; name: string; disabled: boolean; photo: string | null }[];
   suppliers: { id: number; name: string; disabled: boolean; photo: string | null }[];
+  exchangers: { id: number; name: string; disabled: boolean }[];
 };
 
 type RecordBase = {
@@ -155,6 +165,9 @@ export type Deposit = RecordBase & {
   currency: string;
   amountMinor: number;
   trackingCode: string | null;
+  /** The «صراف» it went through, if recorded. */
+  exchangerId: number | null;
+  exchangerName: string | null;
 };
 
 export type Havaleh = RecordBase & {
@@ -169,11 +182,16 @@ export type Havaleh = RecordBase & {
   rateRials: number | null;
   /** Toman value, in rials. */
   baseAmountMinor: number;
+  exchangerId: number | null;
+  exchangerName: string | null;
 };
 
 export type Invoice = RecordBase & {
-  supplierId: number;
-  supplierName: string;
+  /** The seller picked from the list; or `supplierText`, typed in; or neither. */
+  supplierId: number | null;
+  supplierText: string | null;
+  /** What to show: the picked seller's name, else the typed text, else null. */
+  supplierName: string | null;
   number: string;
   issuedOn: string;
   currency: string;
@@ -182,8 +200,9 @@ export type Invoice = RecordBase & {
 };
 
 export type Payout = RecordBase & {
-  supplierId: number;
-  supplierName: string;
+  supplierId: number | null;
+  supplierText: string | null;
+  supplierName: string | null;
   invoiceId: number | null;
   invoiceNumber: string | null;
   occurredOn: string;
@@ -202,7 +221,7 @@ export type ListResponse<T> = {
 /** An invoice a payout can be recorded against. */
 export type InvoiceOption = Pick<
   Invoice,
-  'id' | 'number' | 'supplierId' | 'supplierName' | 'currency' | 'amountMinor' | 'paidMinor'
+  'id' | 'number' | 'supplierId' | 'supplierText' | 'supplierName' | 'currency' | 'amountMinor' | 'paidMinor'
 >;
 
 export const ATTACHMENT_ENTITIES = ['deposit', 'havaleh', 'invoice', 'payout'] as const;
@@ -266,6 +285,43 @@ export type StatementData = StatementResult & {
   customer: { id: number; code: string; name: string };
   issuedOn: string;
   note: string | null;
+};
+
+/** What an exchanger took part in over a period: the deposits paid through them and the havalehs made with them. */
+export type ExchangerStatementData = {
+  orgName: string;
+  style: StatementSettings['style'];
+  exchanger: { id: number; name: string };
+  from: string | null;
+  to: string;
+  issuedOn: string;
+  deposits: {
+    id: number;
+    occurredOn: string;
+    customerName: string;
+    customerCode: string;
+    currency: string;
+    amountMinor: number;
+    trackingCode: string | null;
+  }[];
+  havalehs: {
+    id: number;
+    occurredOn: string;
+    customerName: string;
+    customerCode: string;
+    seq: number;
+    currency: string;
+    status: HavalehStatus;
+    amountMinor: number;
+    rateRials: number | null;
+    baseAmountMinor: number;
+  }[];
+  /** Sum of the deposits, per currency (tomans in rials). */
+  depositTotals: Record<string, number>;
+  /** Closed havalehs only: per currency the foreign amount, and the tomans (rials) they cost together. */
+  havalehTotals: Record<string, number>;
+  havalehBaseMinor: number;
+  closedHavalehCount: number;
 };
 
 /** A statement someone issued: its period and declared total, to open or download again. */

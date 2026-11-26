@@ -111,6 +111,8 @@ type ListProps<K extends RecordKind, T extends Row> = {
   describe: (row: T) => ReactNode;
   statuses?: { value: string; label: string }[];
   supplierFilter?: boolean;
+  /** Offer the «صراف» filter (deposits, havalehs). */
+  exchangerFilter?: boolean;
   /** The toman joins the currency filter (deposits). */
   toman?: boolean;
   sumLabel?: string;
@@ -135,6 +137,7 @@ function RecordList<K extends RecordKind, T extends Row>({
   describe,
   statuses,
   supplierFilter,
+  exchangerFilter,
   toman,
   sumLabel,
   renderForm,
@@ -146,6 +149,7 @@ function RecordList<K extends RecordKind, T extends Row>({
   const [q, setQ] = useState('');
   const [customer, setCustomer] = useState<number | null>(null);
   const [supplier, setSupplier] = useState<number | null>(null);
+  const [exchanger, setExchanger] = useState<number | null>(null);
   const [currency, setCurrency] = useState<string | undefined>();
   const [status, setStatus] = useState('all');
   const [from, setFrom] = useState<string | undefined>();
@@ -160,6 +164,7 @@ function RecordList<K extends RecordKind, T extends Row>({
   const params: ListQuery = {
     customerId: customerId ?? customer ?? undefined,
     supplierId: supplier ?? undefined,
+    exchangerId: exchanger ?? undefined,
     currency,
     status: status === 'all' ? undefined : status,
     from,
@@ -173,19 +178,36 @@ function RecordList<K extends RecordKind, T extends Row>({
   const restore = useRestoreRecord(kind);
   const rows = list.data?.items as T[] | undefined;
   /** Filters set besides the search box, counted on the «فیلترها» button. */
-  const activeFilters = [customer, supplier, currency, params.status, from, to, deleted || null].filter(
-    (v) => v != null,
-  ).length;
+  const activeFilters = [
+    customer,
+    supplier,
+    exchanger,
+    currency,
+    params.status,
+    from,
+    to,
+    deleted || null,
+  ].filter((v) => v != null).length;
   const clearFilters = () => {
     setCustomer(null);
     setSupplier(null);
+    setExchanger(null);
     setCurrency(undefined);
     setStatus('all');
     setFrom(undefined);
     setTo(undefined);
     setDeleted(false);
   };
-  const filtered = !!(params.q || customer || supplier || currency || params.status || from || to);
+  const filtered = !!(
+    params.q ||
+    customer ||
+    supplier ||
+    exchanger ||
+    currency ||
+    params.status ||
+    from ||
+    to
+  );
   const canEdit = can(section, 'edit');
   const canDelete = can(section, 'delete');
   const locked = useEditLocked();
@@ -276,6 +298,17 @@ function RecordList<K extends RecordKind, T extends Row>({
               placeholder="همهٔ فروشندگان"
               clearable="همهٔ فروشندگان"
               searchPlaceholder="نام فروشنده"
+              className="h-11 lg:w-48"
+            />
+          )}
+          {exchangerFilter && (
+            <OptionPicker
+              options={(lookup.data?.exchangers ?? []).map((e) => ({ id: e.id, label: e.name }))}
+              value={exchanger}
+              onChange={setExchanger}
+              placeholder="همهٔ صرافان"
+              clearable="همهٔ صرافان"
+              searchPlaceholder="نام صراف"
               className="h-11 lg:w-48"
             />
           )}
@@ -444,6 +477,13 @@ export function DepositList({ customerId }: { customerId?: number }) {
         </span>
       ),
     },
+    {
+      key: 'exchanger',
+      header: 'صراف',
+      mobile: 'hide',
+      icon: 'wallet',
+      cell: (d) => <Muted>{d.exchangerName}</Muted>,
+    },
     { key: 'note', header: 'یادداشت', mobile: 'hide', cell: (d) => <Note text={d.note} /> },
     { key: 'clip', header: 'رسید', cell: (d) => d.attachmentCount > 0 && <Clip count={d.attachmentCount} /> },
     {
@@ -460,6 +500,7 @@ export function DepositList({ customerId }: { customerId?: number }) {
       noun="واریزی"
       icon="down"
       toman
+      exchangerFilter
       customerId={customerId}
       columns={columns}
       describe={(d) => (
@@ -530,6 +571,13 @@ export function HavalehList({ customerId }: { customerId?: number }) {
         </span>
       ),
     },
+    {
+      key: 'exchanger',
+      header: 'صراف',
+      mobile: 'hide',
+      icon: 'wallet',
+      cell: (h) => <Muted>{h.exchangerName}</Muted>,
+    },
     { key: 'clip', header: 'رسید', cell: (h) => h.attachmentCount > 0 && <Clip count={h.attachmentCount} /> },
     {
       key: 'comments',
@@ -543,6 +591,7 @@ export function HavalehList({ customerId }: { customerId?: number }) {
       section="havalehs"
       noun="حواله"
       icon="swap"
+      exchangerFilter
       customerId={customerId}
       columns={columns}
       statuses={[
@@ -583,7 +632,7 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
       icon: 'file',
       cell: (i) => <Code>{i.number}</Code>,
     },
-    { key: 'supplier', header: 'فروشنده', icon: 'bank', cell: (i) => i.supplierName },
+    { key: 'supplier', header: 'فروشنده', icon: 'bank', cell: (i) => i.supplierName ?? '—' },
     {
       key: 'date',
       header: 'تاریخ',
@@ -659,7 +708,7 @@ export function InvoiceList({ customerId }: { customerId?: number }) {
       ]}
       describe={(i) => (
         <>
-          فاکتور <Code>{i.number}</Code> {i.supplierName} ·{' '}
+          فاکتور <Code>{i.number}</Code> {i.supplierName ?? ''} ·{' '}
           <Money minor={i.amountMinor} currency={i.currency} />
         </>
       )}
@@ -684,7 +733,7 @@ export function PayoutList({ customerId }: { customerId?: number }) {
       header: 'دریافت‌کننده',
       mobile: customerId ? 'title' : 'meta',
       icon: 'bank',
-      cell: (p) => p.supplierName,
+      cell: (p) => p.supplierName ?? '—',
     },
     {
       key: 'date',
@@ -720,7 +769,8 @@ export function PayoutList({ customerId }: { customerId?: number }) {
       columns={columns}
       describe={(p) => (
         <>
-          <Money minor={p.amountMinor} currency={p.currency} /> به {p.supplierName} · {p.customerName}
+          <Money minor={p.amountMinor} currency={p.currency} />{' '}
+          {p.supplierName ? ` به ${p.supplierName}` : ''} · {p.customerName}
         </>
       )}
       renderForm={(p) => <PayoutForm {...p} />}
@@ -809,11 +859,12 @@ export function AllRecordsList({ customerId }: { customerId: number }) {
           </span>
         );
       case 'payouts':
-        return <span className="text-muted">{r.record.supplierName}</span>;
+        return <span className="text-muted">{r.record.supplierName ?? '—'}</span>;
       case 'invoices':
         return (
           <span className="text-muted">
-            <Code>{r.record.number}</Code> · {r.record.supplierName}
+            <Code>{r.record.number}</Code>
+            {r.record.supplierName ? ` · ${r.record.supplierName}` : ''}
           </span>
         );
     }

@@ -39,6 +39,7 @@ export const ENTITY_LABELS: Record<ActivityEntity, string> = {
   settings: 'تنظیمات',
   customer: 'مشتری',
   supplier: 'فروشنده',
+  exchanger: 'صراف',
   deposit: 'واریزی',
   havaleh: 'حواله',
   invoice: 'فاکتور',

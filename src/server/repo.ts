@@ -8,7 +8,17 @@ import { SYSTEM_ROLE_NAME } from '../shared/permissions';
 import { normalizeStatementSettings } from '../shared/statement-settings';
 import type { SessionUser } from './auth';
 import type { Conn } from './db';
-import { customers, deposits, havalehs, payouts, photos, settings, suppliers, users } from './db/schema';
+import {
+  customers,
+  deposits,
+  exchangers,
+  havalehs,
+  payouts,
+  photos,
+  settings,
+  suppliers,
+  users,
+} from './db/schema';
 import { ApiError, notFound } from './http';
 
 export const nowIso = () => new Date().toISOString();
@@ -53,12 +63,26 @@ export function getSupplier(db: Conn, id: number) {
   return row;
 }
 
+export function getExchanger(db: Conn, id: number) {
+  const row = db.select().from(exchangers).where(eq(exchangers.id, id)).get();
+  if (!row) throw notFound();
+  return row;
+}
+
 /** The customer a new record is for: must exist and be active. */
 export function activeCustomer(db: Conn, id: number) {
   const row = db.select().from(customers).where(eq(customers.id, id)).get();
   if (!row) throw new ApiError(400, 'VALIDATION', 'مشتری پیدا نشد.', { customerId: 'مشتری پیدا نشد.' });
   if (row.disabledAt) throw new ApiError(409, 'CUSTOMER_DISABLED', 'این مشتری غیرفعال است.');
   return row;
+}
+
+/** An optional «صراف» a record is made through: when given it must exist and be active. */
+export function activeExchanger(db: Conn, id: number | null) {
+  if (id === null) return;
+  const row = db.select().from(exchangers).where(eq(exchangers.id, id)).get();
+  if (!row) throw new ApiError(400, 'VALIDATION', 'صراف پیدا نشد.', { exchangerId: 'صراف پیدا نشد.' });
+  if (row.disabledAt) throw new ApiError(409, 'EXCHANGER_DISABLED', 'این صراف غیرفعال است.');
 }
 
 export function activeSupplier(db: Conn, id: number) {

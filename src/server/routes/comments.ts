@@ -88,13 +88,16 @@ function subject(
     }
     case 'payout': {
       const r = db
-        .select({ customerId: payouts.customerId, supplier: suppliers.name })
+        .select({
+          customerId: payouts.customerId,
+          supplier: sql<string | null>`coalesce(${suppliers.name}, ${payouts.supplierText})`,
+        })
         .from(payouts)
-        .innerJoin(suppliers, eq(suppliers.id, payouts.supplierId))
+        .leftJoin(suppliers, eq(suppliers.id, payouts.supplierId))
         .where(eq(payouts.id, id))
         .get();
       if (!r) throw notFound();
-      return withCustomer(r.customerId, `پرداخت به ${r.supplier}`);
+      return withCustomer(r.customerId, r.supplier ? `پرداخت به ${r.supplier}` : 'پرداخت ارزی');
     }
   }
 }

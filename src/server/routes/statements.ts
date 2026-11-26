@@ -1,6 +1,11 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 
-import type { BalanceReport, IssuedStatement, StatementData } from '../../shared/api-types';
+import type {
+  BalanceReport,
+  ExchangerStatementData,
+  IssuedStatement,
+  StatementData,
+} from '../../shared/api-types';
 import { mergeBalances } from '../../shared/balance';
 import { isValidISODate, todayISO } from '../../shared/format';
 import { statementInput, statementQuery } from '../../shared/schemas';
@@ -8,9 +13,9 @@ import { buildStatement } from '../../shared/statement';
 import { logActivity, logDate } from '../activity';
 import type { Conn } from '../db';
 import { customers, deposits, havalehs, invoices, payouts, statements, suppliers, users } from '../db/schema';
-import { statementPdf } from '../documents';
+import { exchangerStatementPdf, statementPdf } from '../documents';
 import { notFound, paramId, parseBody, parseQuery, type Router } from '../http';
-import { customerBalances, getCustomer, orgSettings, recorderName } from '../repo';
+import { customerBalances, getCustomer, getExchanger, orgSettings, recorderName } from '../repo';
 
 type Period = {
   from: string | null;
@@ -58,11 +63,11 @@ export function loadStatement(db: Conn, customerId: number, period: Period, issu
         occurredOn: payouts.occurredOn,
         currency: payouts.currency,
         amountMinor: payouts.amountMinor,
-        supplierName: suppliers.name,
+        supplierName: sql<string>`coalesce(${suppliers.name}, ${payouts.supplierText}, '—')`,
         invoiceNumber: invoices.number,
       })
       .from(payouts)
-      .innerJoin(suppliers, eq(suppliers.id, payouts.supplierId))
+      .leftJoin(suppliers, eq(suppliers.id, payouts.supplierId))
       .leftJoin(invoices, eq(invoices.id, payouts.invoiceId))
       .where(and(eq(payouts.customerId, customerId), isNull(payouts.deletedAt)))
       .all(),
@@ -75,6 +80,89 @@ export function loadStatement(db: Conn, customerId: number, period: Period, issu
     customer: { id: customer.id, code: customer.code, name: customer.name },
     issuedOn,
     note: period.note,
+  };
+}
+
+/** An exchanger's live deposits and havalehs in a period, with who they were for. */
+export function loadExchangerStatement(
+  db: Conn,
+  exchangerId: number,
+  period: { from: string | null; to: string },
+  issuedOn: string,
+): ExchangerStatementData {
+  const org = orgSettings(db);
+  const exchanger = getExchanger(db, exchangerId);
+  const depositRows = db
+    .select({
+      id: deposits.id,
+      occurredOn: deposits.occurredOn,
+      customerName: customers.name,
+      customerCode: customers.code,
+      currency: deposits.currency,
+      amountMinor: deposits.amountMinor,
+      trackingCode: deposits.trackingCode,
+    })
+    .from(deposits)
+    .innerJoin(customers, eq(customers.id, deposits.customerId))
+    .where(
+      and(
+        eq(deposits.exchangerId, exchangerId),
+        isNull(deposits.deletedAt),
+        period.from ? gte(deposits.occurredOn, period.from) : undefined,
+        lte(deposits.occurredOn, period.to),
+      ),
+    )
+    .orderBy(asc(deposits.occurredOn), asc(deposits.id))
+    .all();
+  const havalehRows = db
+    .select({
+      id: havalehs.id,
+      occurredOn: havalehs.occurredOn,
+      customerName: customers.name,
+      customerCode: customers.code,
+      seq: havalehs.seq,
+      currency: havalehs.currency,
+      status: havalehs.status,
+      amountMinor: havalehs.amountMinor,
+      rateRials: havalehs.rateRials,
+      baseAmountMinor: havalehs.baseAmountMinor,
+    })
+    .from(havalehs)
+    .innerJoin(customers, eq(customers.id, havalehs.customerId))
+    .where(
+      and(
+        eq(havalehs.exchangerId, exchangerId),
+        isNull(havalehs.deletedAt),
+        period.from ? gte(havalehs.occurredOn, period.from) : undefined,
+        lte(havalehs.occurredOn, period.to),
+      ),
+    )
+    .orderBy(asc(havalehs.occurredOn), asc(havalehs.id))
+    .all();
+  const depositTotals: Record<string, number> = {};
+  for (const d of depositRows) depositTotals[d.currency] = (depositTotals[d.currency] ?? 0) + d.amountMinor;
+  const havalehTotals: Record<string, number> = {};
+  let havalehBaseMinor = 0;
+  let closedHavalehCount = 0;
+  for (const h of havalehRows) {
+    if (h.status !== 'closed') continue;
+    closedHavalehCount++;
+    havalehTotals[h.currency] = (havalehTotals[h.currency] ?? 0) + h.amountMinor;
+    havalehBaseMinor += h.baseAmountMinor;
+  }
+  return {
+    orgName: org.orgName,
+    style: org.statement.style,
+    exchanger: { id: exchanger.id, name: exchanger.name },
+    from: period.from,
+    to: period.to,
+    issuedOn,
+    deposits: depositRows,
+    havalehs: havalehRows,
+    depositTotals,
+    havalehTotals,
+    havalehBaseMinor,
+    closedHavalehCount,
   };
 }
 
@@ -184,6 +272,49 @@ export function registerStatementRoutes(r: Router) {
     );
     const pdf = await statementPdf(ctx.deps.renderer, data, ctx.user.settings);
     const filename = `statement-${data.customer.code}-${issued.to}.pdf`;
+    return new Response(new Blob([pdf as BlobPart]), {
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        'cache-control': 'no-store',
+      },
+    });
+  });
+
+  /** An exchanger's statement for a period: a live preview of what the PDF carries. */
+  r.guarded('GET', '/api/exchangers/:id/statement', 'reports', 'view', (ctx) => {
+    const q = parseQuery(ctx, statementQuery);
+    const today = todayISO();
+    return {
+      statement: loadExchangerStatement(
+        ctx.db,
+        paramId(ctx),
+        { from: q.from ?? null, to: q.to ?? today },
+        today,
+      ),
+    };
+  });
+
+  /** The same as a PDF; downloading it is logged like issuing a customer's statement. */
+  r.guarded('GET', '/api/exchangers/:id/statement/pdf', 'reports', 'view', async (ctx) => {
+    const q = parseQuery(ctx, statementQuery);
+    const today = todayISO();
+    const data = loadExchangerStatement(
+      ctx.db,
+      paramId(ctx),
+      { from: q.from ?? null, to: q.to ?? today },
+      today,
+    );
+    const pdf = await exchangerStatementPdf(ctx.deps.renderer, data, ctx.user.settings);
+    ctx.db.transaction((tx) => {
+      logActivity(tx, ctx, {
+        action: 'export',
+        entity: 'exchanger',
+        entityId: data.exchanger.id,
+        summary: `صورتحساب صراف «${data.exchanger.name}» برای ${periodText(data.from, data.to)} دریافت شد.`,
+      });
+    });
+    const filename = `exchanger-${data.exchanger.id}-${data.to}.pdf`;
     return new Response(new Blob([pdf as BlobPart]), {
       headers: {
         'content-type': 'application/pdf',

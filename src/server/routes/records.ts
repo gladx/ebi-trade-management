@@ -7,9 +7,16 @@ import { depositInput, havalehInput, listQuery } from '../../shared/schemas';
 import { toLatinDigits } from '../../shared/text';
 import { diffFields, logActivity, logDate, logMoney } from '../activity';
 import type { Conn } from '../db';
-import { customers, deposits, havalehs, users } from '../db/schema';
+import { customers, deposits, exchangers, havalehs, users } from '../db/schema';
 import { ApiError, notFound, paramId, parseBody, parseQuery, requireEditWindow, type Router } from '../http';
-import { activeCustomer, attachmentCount, commentCount, nowIso, recorderName } from '../repo';
+import {
+  activeCustomer,
+  activeExchanger,
+  attachmentCount,
+  commentCount,
+  nowIso,
+  recorderName,
+} from '../repo';
 
 /** A record stays with the customer it was recorded for (owner decision); to move it, delete and record again. */
 const customerFixed = () =>
@@ -33,6 +40,8 @@ const depositCols = {
   currency: deposits.currency,
   amountMinor: deposits.amountMinor,
   trackingCode: deposits.trackingCode,
+  exchangerId: deposits.exchangerId,
+  exchangerName: exchangers.name,
   note: deposits.note,
   createdByName: recorderName,
   createdAt: deposits.createdAt,
@@ -47,6 +56,7 @@ const depositRows = (db: Conn) =>
     .select(depositCols)
     .from(deposits)
     .innerJoin(customers, eq(customers.id, deposits.customerId))
+    .leftJoin(exchangers, eq(exchangers.id, deposits.exchangerId))
     .leftJoin(users, eq(users.id, deposits.createdBy));
 
 export function getDeposit(db: Conn, id: number): Deposit {
@@ -63,6 +73,7 @@ const depositChanges = (before: Deposit, after: Deposit) =>
     occurredOn: ['تاریخ', logDate],
     amountMinor: ['مبلغ', (v, row) => logMoney(v, row.currency)],
     trackingCode: ['کد پیگیری'],
+    exchangerName: ['صراف'],
     note: ['یادداشت'],
   });
 
@@ -81,6 +92,8 @@ const havalehCols = {
   amountMinor: havalehs.amountMinor,
   rateRials: havalehs.rateRials,
   baseAmountMinor: havalehs.baseAmountMinor,
+  exchangerId: havalehs.exchangerId,
+  exchangerName: exchangers.name,
   note: havalehs.note,
   createdByName: recorderName,
   createdAt: havalehs.createdAt,
@@ -95,6 +108,7 @@ const havalehRows = (db: Conn) =>
     .select(havalehCols)
     .from(havalehs)
     .innerJoin(customers, eq(customers.id, havalehs.customerId))
+    .leftJoin(exchangers, eq(exchangers.id, havalehs.exchangerId))
     .leftJoin(users, eq(users.id, havalehs.createdBy));
 
 export function getHavaleh(db: Conn, id: number): Havaleh {
@@ -117,6 +131,7 @@ const havalehChanges = (before: Havaleh, after: Havaleh) =>
     amountMinor: ['مبلغ ارزی', (v, row) => logMoney(v, row.currency)],
     rateRials: ['نرخ', (v) => (v ? logMoney(v, BASE_CURRENCY) : '—')],
     baseAmountMinor: ['معادل تومان', (v) => logMoney(v, BASE_CURRENCY)],
+    exchangerName: ['صراف'],
     note: ['یادداشت'],
   });
 
@@ -136,6 +151,7 @@ export function registerRecordRoutes(r: Router) {
     const where = and(
       q.deleted ? isNotNull(deposits.deletedAt) : isNull(deposits.deletedAt),
       q.customerId ? eq(deposits.customerId, q.customerId) : undefined,
+      q.exchangerId ? eq(deposits.exchangerId, q.exchangerId) : undefined,
       q.currency ? eq(deposits.currency, q.currency) : undefined,
       q.from ? gte(deposits.occurredOn, q.from) : undefined,
       q.to ? lte(deposits.occurredOn, q.to) : undefined,
@@ -143,6 +159,7 @@ export function registerRecordRoutes(r: Router) {
         ? or(
             like(deposits.trackingCode, term),
             like(deposits.note, term),
+            like(exchangers.name, term),
             like(customers.name, term),
             like(customers.code, term),
           )
@@ -162,6 +179,7 @@ export function registerRecordRoutes(r: Router) {
       })
       .from(deposits)
       .innerJoin(customers, eq(customers.id, deposits.customerId))
+      .leftJoin(exchangers, eq(exchangers.id, deposits.exchangerId))
       .where(where)
       .groupBy(deposits.currency)
       .all();
@@ -179,6 +197,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('POST', '/api/deposits', 'deposits', 'edit', async (ctx) => {
     const input = await parseBody(ctx, depositInput);
     activeCustomer(ctx.db, input.customerId);
+    activeExchanger(ctx.db, input.exchangerId);
     const deposit = ctx.db.transaction((tx) => {
       const row = tx
         .insert(deposits)
@@ -204,6 +223,7 @@ export function registerRecordRoutes(r: Router) {
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) throw customerFixed();
+    if (input.exchangerId !== before.exchangerId) activeExchanger(ctx.db, input.exchangerId);
     const deposit = ctx.db.transaction((tx) => {
       tx.update(deposits)
         .set({ ...input, updatedAt: nowIso() })
@@ -267,6 +287,7 @@ export function registerRecordRoutes(r: Router) {
     const where = and(
       q.deleted ? isNotNull(havalehs.deletedAt) : isNull(havalehs.deletedAt),
       q.customerId ? eq(havalehs.customerId, q.customerId) : undefined,
+      q.exchangerId ? eq(havalehs.exchangerId, q.exchangerId) : undefined,
       q.currency ? eq(havalehs.currency, q.currency) : undefined,
       q.status === 'open' || q.status === 'closed'
         ? eq(havalehs.status, q.status as HavalehStatus)
@@ -274,7 +295,12 @@ export function registerRecordRoutes(r: Router) {
       q.from ? gte(havalehs.occurredOn, q.from) : undefined,
       q.to ? lte(havalehs.occurredOn, q.to) : undefined,
       term
-        ? or(like(havalehs.note, term), like(customers.name, term), like(customers.code, term))
+        ? or(
+            like(havalehs.note, term),
+            like(exchangers.name, term),
+            like(customers.name, term),
+            like(customers.code, term),
+          )
         : undefined,
     );
     const items = havalehRows(ctx.db)
@@ -292,6 +318,7 @@ export function registerRecordRoutes(r: Router) {
       })
       .from(havalehs)
       .innerJoin(customers, eq(customers.id, havalehs.customerId))
+      .leftJoin(exchangers, eq(exchangers.id, havalehs.exchangerId))
       .where(where)
       .groupBy(havalehs.currency)
       .all();
@@ -313,6 +340,7 @@ export function registerRecordRoutes(r: Router) {
   r.guarded('POST', '/api/havalehs', 'havalehs', 'edit', async (ctx) => {
     const input = await parseBody(ctx, havalehInput);
     activeCustomer(ctx.db, input.customerId);
+    activeExchanger(ctx.db, input.exchangerId);
     const havaleh = ctx.db.transaction((tx) => {
       const row = tx
         .insert(havalehs)
@@ -338,6 +366,7 @@ export function registerRecordRoutes(r: Router) {
     requireEditWindow(ctx, before.createdAt);
     if (before.deletedAt) throw deletedFirst();
     if (input.customerId !== before.customerId) throw customerFixed();
+    if (input.exchangerId !== before.exchangerId) activeExchanger(ctx.db, input.exchangerId);
     const havaleh = ctx.db.transaction((tx) => {
       tx.update(havalehs)
         .set({

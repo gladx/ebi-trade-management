@@ -251,6 +251,9 @@ export function Menu({
         <DropdownMenu.Content
           align={align}
           sideOffset={6}
+          // The menu is portaled, but React events still bubble through the tree to the row it sits in
+          // (which opens its form on a click): a click inside the menu must stop here.
+          onClick={(e) => e.stopPropagation()}
           className="z-50 flex min-w-[230px] flex-col rounded-[14px] border border-line bg-surface p-1.5 shadow-l"
         >
           {items.map((item, i) =>

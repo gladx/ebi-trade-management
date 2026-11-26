@@ -1,13 +1,27 @@
 import { asc, eq } from 'drizzle-orm';
 
-import type { Customer, Lookup, Supplier } from '../../shared/api-types';
-import { customerInput, customerPatch, supplierInput, supplierPatch } from '../../shared/schemas';
+import type { Customer, Exchanger, Lookup, Supplier } from '../../shared/api-types';
+import {
+  customerInput,
+  customerPatch,
+  exchangerInput,
+  exchangerPatch,
+  supplierInput,
+  supplierPatch,
+} from '../../shared/schemas';
 import { normalizeSearch } from '../../shared/text';
 import { diffFields, logActivity } from '../activity';
 import type { Conn } from '../db';
-import { type CustomerRow, customers, type SupplierRow, suppliers } from '../db/schema';
+import {
+  type CustomerRow,
+  customers,
+  type ExchangerRow,
+  exchangers,
+  type SupplierRow,
+  suppliers,
+} from '../db/schema';
 import { invalid, paramId, parseBody, type Router } from '../http';
-import { customerBalances, getCustomer, getSupplier, nowIso, photoVersions } from '../repo';
+import { customerBalances, getCustomer, getExchanger, getSupplier, nowIso, photoVersions } from '../repo';
 
 const searchText = (c: { code: string; name: string; phone: string | null }) =>
   normalizeSearch([c.code, c.name, c.phone ?? ''].join(' '));
@@ -33,6 +47,14 @@ const supplierOf = (row: SupplierRow, photo: string | null = null): Supplier => 
   name: row.name,
   note: row.note,
   photo,
+  disabledAt: row.disabledAt,
+  createdAt: row.createdAt,
+});
+
+const exchangerOf = (row: ExchangerRow): Exchanger => ({
+  id: row.id,
+  name: row.name,
+  note: row.note,
   disabledAt: row.disabledAt,
   createdAt: row.createdAt,
 });
@@ -66,6 +88,12 @@ export function registerPartyRoutes(r: Router) {
         .orderBy(asc(suppliers.name))
         .all()
         .map((s) => ({ id: s.id, name: s.name, disabled: !!s.disabledAt, photo: sPhotos.get(s.id) ?? null })),
+      exchangers: ctx.db
+        .select()
+        .from(exchangers)
+        .orderBy(asc(exchangers.name))
+        .all()
+        .map((e) => ({ id: e.id, name: e.name, disabled: !!e.disabledAt })),
     };
     return lookup;
   });
@@ -235,5 +263,70 @@ export function registerPartyRoutes(r: Router) {
       return row;
     });
     return { supplier: supplierOf(after, photoVersions(ctx.db, 'supplier').get(id)) };
+  });
+
+  /* ------------------------------------------------------------ exchangers */
+
+  r.guarded('GET', '/api/exchangers', 'exchangers', 'view', (ctx) => ({
+    exchangers: ctx.db.select().from(exchangers).orderBy(asc(exchangers.name)).all().map(exchangerOf),
+  }));
+
+  r.guarded('POST', '/api/exchangers', 'exchangers', 'edit', async (ctx) => {
+    const input = await parseBody(ctx, exchangerInput);
+    const row = ctx.db.transaction((tx) => {
+      const created = tx
+        .insert(exchangers)
+        .values({ ...input, createdBy: ctx.user.id })
+        .returning()
+        .get();
+      logActivity(tx, ctx, {
+        action: 'create',
+        entity: 'exchanger',
+        entityId: created.id,
+        summary: `صراف «${created.name}» ثبت شد.`,
+      });
+      return created;
+    });
+    return Response.json({ exchanger: exchangerOf(row) }, { status: 201 });
+  });
+
+  r.guarded('PATCH', '/api/exchangers/:id', 'exchangers', 'edit', async (ctx) => {
+    const id = paramId(ctx);
+    const { disabled, ...patch } = await parseBody(ctx, exchangerPatch);
+    const before = getExchanger(ctx.db, id);
+    const disabling = disabled === true && !before.disabledAt;
+    const enabling = disabled === false && !!before.disabledAt;
+    const after = ctx.db.transaction((tx) => {
+      const row = tx
+        .update(exchangers)
+        .set({
+          ...patch,
+          updatedAt: nowIso(),
+          ...(disabling ? { disabledAt: nowIso() } : enabling ? { disabledAt: null } : {}),
+        })
+        .where(eq(exchangers.id, id))
+        .returning()
+        .get();
+      const changes = diffFields(before, row, { name: ['نام'], note: ['توضیحات'] });
+      if (changes.length) {
+        logActivity(tx, ctx, {
+          action: 'update',
+          entity: 'exchanger',
+          entityId: id,
+          summary: `صراف «${row.name}» ویرایش شد.`,
+          changes,
+        });
+      }
+      if (disabling || enabling) {
+        logActivity(tx, ctx, {
+          action: disabling ? 'disable' : 'enable',
+          entity: 'exchanger',
+          entityId: id,
+          summary: `صراف «${row.name}» ${disabling ? 'غیرفعال' : 'فعال'} شد.`,
+        });
+      }
+      return row;
+    });
+    return { exchanger: exchangerOf(after) };
   });
 }

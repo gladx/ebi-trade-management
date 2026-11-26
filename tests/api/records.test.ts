@@ -327,6 +327,184 @@ describe('invoices and payouts', () => {
   });
 });
 
+describe('exchangers and optional sellers', () => {
+  const t = startTestServer();
+
+  test('a deposit and a havaleh may name an exchanger, who is disabled, never deleted', async () => {
+    const c = await admin(t);
+    const customer = (await c.post('/api/customers', { code: 'X1', name: 'مشتری صراف' })).data.customer;
+    const sarraf = (await c.post('/api/exchangers', { name: 'صرافی بازار' })).data.exchanger;
+    expect((await c.get('/api/lookup')).data.exchangers.map((e: any) => e.name)).toContain('صرافی بازار');
+
+    const dep = await c.post('/api/deposits', {
+      customerId: customer.id,
+      occurredOn: today,
+      currency: 'IRR',
+      amountMinor: rials(1_000_000),
+      exchangerId: sarraf.id,
+    });
+    expect(dep.status).toBe(201);
+    expect(dep.data.deposit.exchangerName).toBe('صرافی بازار');
+    const hav = await c.post('/api/havalehs', {
+      customerId: customer.id,
+      occurredOn: today,
+      currency: 'CNY',
+      status: 'closed',
+      fixedSide: 'foreign',
+      amountMinor: fen(100),
+      rateRials: rials(7000),
+      baseAmountMinor: rials(700_000),
+      exchangerId: sarraf.id,
+    });
+    expect(hav.status).toBe(201);
+    expect((await c.get(`/api/deposits?exchangerId=${sarraf.id}`)).data.total).toBe(1);
+    expect((await c.get(`/api/havalehs?exchangerId=${sarraf.id}`)).data.total).toBe(1);
+    expect((await c.get('/api/deposits?q=صرافی')).data.total).toBe(1);
+
+    // Without an exchanger it is still a deposit; an unknown one is refused.
+    const none = await c.post('/api/deposits', {
+      customerId: customer.id,
+      occurredOn: today,
+      currency: 'IRR',
+      amountMinor: rials(10),
+    });
+    expect(none.status).toBe(201);
+    expect(none.data.deposit.exchangerId).toBeNull();
+    expect(
+      (
+        await c.post('/api/deposits', {
+          customerId: customer.id,
+          occurredOn: today,
+          currency: 'IRR',
+          amountMinor: rials(10),
+          exchangerId: 999_999,
+        })
+      ).status,
+    ).toBe(400);
+
+    // A disabled exchanger takes no new records, and the old ones keep its name.
+    await c.patch(`/api/exchangers/${sarraf.id}`, { disabled: true });
+    const late = await c.post('/api/deposits', {
+      customerId: customer.id,
+      occurredOn: today,
+      currency: 'IRR',
+      amountMinor: rials(10),
+      exchangerId: sarraf.id,
+    });
+    expect(late.data.error.code).toBe('EXCHANGER_DISABLED');
+    expect((await c.get(`/api/deposits/${dep.data.deposit.id}`)).data.deposit.exchangerName).toBe(
+      'صرافی بازار',
+    );
+
+    // Exchangers follow their own permission section.
+    const viewer = await member(t, { exchangers: 'view' });
+    expect((await viewer.get('/api/exchangers')).status).toBe(200);
+    expect((await viewer.post('/api/exchangers', { name: 'x' })).status).toBe(403);
+  });
+
+  test("an exchanger's statement lists their deposits and havalehs by day and customer, as JSON and PDF", async () => {
+    const c = await admin(t);
+    const a = (await c.post('/api/customers', { code: 'S1', name: 'مشتری الف' })).data.customer;
+    const b = (await c.post('/api/customers', { code: 'S2', name: 'مشتری ب' })).data.customer;
+    const sarraf = (await c.post('/api/exchangers', { name: 'صرافی گزارش' })).data.exchanger;
+    const deposit = (customerId: number, occurredOn: string, tomans: number, exchangerId: number | null) =>
+      c.post('/api/deposits', {
+        customerId,
+        occurredOn,
+        currency: 'IRR',
+        amountMinor: rials(tomans),
+        exchangerId,
+      });
+    await deposit(a.id, '2026-01-10', 1_000_000, sarraf.id);
+    await deposit(b.id, '2026-01-12', 500_000, sarraf.id);
+    await deposit(a.id, '2026-01-12', 999, null); // another route: not in this statement
+    await c.post('/api/havalehs', {
+      customerId: a.id,
+      occurredOn: '2026-01-11',
+      currency: 'CNY',
+      status: 'closed',
+      fixedSide: 'foreign',
+      amountMinor: fen(100),
+      rateRials: rials(7000),
+      baseAmountMinor: rials(700_000),
+      exchangerId: sarraf.id,
+    });
+
+    const st = (await c.get(`/api/exchangers/${sarraf.id}/statement?from=2026-01-11&to=2026-01-31`)).data
+      .statement;
+    expect(st.deposits.map((d: any) => d.customerName)).toEqual(['مشتری ب']);
+    expect(st.havalehs).toHaveLength(1);
+    expect(st.havalehBaseMinor).toBe(rials(700_000));
+    const all = (await c.get(`/api/exchangers/${sarraf.id}/statement?to=2026-01-31`)).data.statement;
+    expect(all.deposits.map((d: any) => d.occurredOn)).toEqual(['2026-01-10', '2026-01-12']);
+    expect(all.depositTotals.IRR).toBe(rials(1_500_000));
+
+    const pdf = await c.get(`/api/exchangers/${sarraf.id}/statement/pdf?to=2026-01-31`);
+    expect(pdf.status).toBe(200);
+    const log = (await c.get(`/api/activity?entity=exchanger&action=export`)).data;
+    expect(log.items).toHaveLength(1);
+
+    // Statements need «صورتحساب و گزارش‌ها», not the exchangers section.
+    const noReports = await member(t, { exchangers: 'edit' });
+    expect((await noReports.get(`/api/exchangers/${sarraf.id}/statement`)).status).toBe(403);
+  });
+
+  test('an invoice and a payout need no seller, which may be typed instead of picked', async () => {
+    const c = await admin(t);
+    const customer = (await c.post('/api/customers', { code: 'X2', name: 'مشتری متن' })).data.customer;
+    const kang = (await c.post('/api/suppliers', { name: 'شرکت کانگ' })).data.supplier;
+    const invoice = (extra: object = {}) =>
+      c.post('/api/invoices', {
+        customerId: customer.id,
+        number: `T-${Math.random()}`,
+        issuedOn: today,
+        currency: 'CNY',
+        amountMinor: fen(1000),
+        ...extra,
+      });
+
+    const bare = await invoice();
+    expect(bare.status).toBe(201);
+    expect(bare.data.invoice.supplierId).toBeNull();
+    expect(bare.data.invoice.supplierName).toBeNull();
+
+    const typed = await invoice({ supplierText: '  فروشگاه ایوو  ' });
+    expect(typed.data.invoice.supplierName).toBe('فروشگاه ایوو');
+    expect(typed.data.invoice.supplierId).toBeNull();
+    expect((await c.get('/api/invoices?q=ایوو')).data.total).toBe(1);
+
+    // A picked seller wins over typed text.
+    const both = await invoice({ supplierId: kang.id, supplierText: 'چیز دیگر' });
+    expect(both.data.invoice.supplierName).toBe('شرکت کانگ');
+    expect(both.data.invoice.supplierText).toBeNull();
+
+    // A payout with no receiver, or a typed one, against an invoice with a typed seller.
+    const pay = (extra: object = {}) =>
+      c.post('/api/payouts', {
+        customerId: customer.id,
+        occurredOn: today,
+        currency: 'CNY',
+        amountMinor: fen(100),
+        ...extra,
+      });
+    expect((await pay()).status).toBe(201);
+    const typedPay = await pay({ supplierText: 'آقای وانگ', invoiceId: typed.data.invoice.id });
+    expect(typedPay.status).toBe(201);
+    expect(typedPay.data.payout.supplierName).toBe('آقای وانگ');
+    expect((await c.get(`/api/invoices/${typed.data.invoice.id}`)).data.invoice.paidMinor).toBe(fen(100));
+    // Two sellers picked from the list must still agree.
+    const other = (await c.post('/api/suppliers', { name: 'فروشندهٔ دیگر' })).data.supplier;
+    expect(
+      (await pay({ supplierId: other.id, invoiceId: both.data.invoice.id })).data.error.fields.invoiceId,
+    ).toBeDefined();
+
+    // The statement and the customer balance are untouched by a missing seller.
+    const st = await c.get(`/api/customers/${customer.id}/statement`);
+    expect(st.status).toBe(200);
+    expect(st.data.statement.payouts.map((p: any) => p.supplierName)).toEqual(['—', 'آقای وانگ']);
+  });
+});
+
 describe('receipts', () => {
   const t = startTestServer();
 

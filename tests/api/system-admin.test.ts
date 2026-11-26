@@ -77,6 +77,7 @@ describe('the technical manager («مدیر سیستم»)', () => {
       payouts: 'view',
       invoices: 'view',
       suppliers: 'view',
+      exchangers: 'view',
       reports: 'view',
     });
     const make = (roleId: number, username: string) =>

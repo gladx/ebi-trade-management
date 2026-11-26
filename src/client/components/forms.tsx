@@ -5,6 +5,7 @@ import type {
   AttachmentEntity,
   Customer,
   Deposit,
+  Exchanger,
   Havaleh,
   Invoice,
   Payout,
@@ -17,6 +18,7 @@ import { isPastEditWindow, type Section } from '../../shared/permissions';
 import {
   customerInput,
   depositInput,
+  exchangerInput,
   havalehInput,
   invoiceInput,
   payoutInput,
@@ -31,6 +33,7 @@ import {
   useLookup,
   useNextInvoiceNumber,
   useSaveCustomer,
+  useSaveExchanger,
   useSaveRecord,
   useSaveSupplier,
   useUploadAttachments,
@@ -198,6 +201,88 @@ function useCustomerOptions(): Option[] {
 function useSupplierOptions(): Option[] {
   const lookup = useLookup();
   return (lookup.data?.suppliers ?? []).map((s) => ({ id: s.id, label: s.name, disabled: s.disabled }));
+}
+
+function useExchangerOptions(): Option[] {
+  const lookup = useLookup();
+  return (lookup.data?.exchangers ?? []).map((e) => ({ id: e.id, label: e.name, disabled: e.disabled }));
+}
+
+/** The optional «صراف» of a deposit or havaleh. */
+function ExchangerField({
+  value,
+  onChange,
+  error,
+}: {
+  value: number | null;
+  onChange: (id: number | null) => void;
+  error?: string;
+}) {
+  const exchangers = useExchangerOptions();
+  return (
+    <Field label="صراف" optional error={error}>
+      <OptionPicker
+        options={exchangers}
+        value={value}
+        onChange={onChange}
+        invalid={!!error}
+        placeholder="بدون صراف"
+        clearable="بدون صراف"
+        searchPlaceholder="نام صراف"
+        icon="wallet"
+      />
+    </Field>
+  );
+}
+
+/**
+ * An optional seller or receiver: picked from the list, or typed on the spot, or left empty. Picking clears
+ * the typed text and typing clears the pick, so a record holds one of them.
+ */
+function PartyField({
+  label,
+  options,
+  supplierId,
+  text,
+  onChange,
+  disabled,
+  error,
+}: {
+  label: string;
+  options: Option[];
+  supplierId: number | null;
+  text: string;
+  onChange: (next: { supplierId: number | null; text: string }) => void;
+  disabled?: boolean;
+  error?: string;
+}) {
+  return (
+    <Field label={label} optional error={error}>
+      <div className="flex flex-col gap-2">
+        <OptionPicker
+          options={options}
+          value={supplierId}
+          onChange={(id) => onChange({ supplierId: id, text: '' })}
+          disabled={disabled}
+          invalid={!!error}
+          placeholder="انتخاب از فهرست…"
+          clearable="بدون انتخاب"
+          searchPlaceholder="نام فروشنده"
+          icon="bank"
+        />
+        {!supplierId && (
+          <TextInput
+            value={text}
+            disabled={disabled}
+            placeholder="یا نام را همین‌جا بنویسید"
+            aria-label={`${label} (متن آزاد)`}
+            autoComplete="off"
+            onChange={(e) => onChange({ supplierId: null, text: e.target.value })}
+          />
+        )}
+      </div>
+    </Field>
+  );
 }
 
 /** Receipts of the record being edited, or the files chosen for a new one. */
@@ -389,6 +474,47 @@ export function SupplierForm({ record, onClose }: { record?: Supplier | null; on
   );
 }
 
+export function ExchangerForm({ record, onClose }: { record?: Exchanger | null; onClose: () => void }) {
+  const save = useSaveExchanger();
+  const f = useErrors();
+  const [name, setName] = useState(record?.name ?? '');
+  const [note, setNote] = useState(record?.note ?? '');
+
+  function submit() {
+    const input = { name, note };
+    if (!f.check(exchangerInput, input)) return;
+    save.mutate(
+      { id: record?.id, input },
+      {
+        onSuccess: () => {
+          toast({ message: record ? 'صراف ویرایش شد' : 'صراف ثبت شد' });
+          onClose();
+        },
+        onError: f.fail,
+      },
+    );
+  }
+
+  return (
+    <FormDialog
+      title={record ? 'ویرایش صراف' : 'صراف جدید'}
+      onClose={onClose}
+      onSubmit={submit}
+      saving={save.isPending}
+      submitLabel={record ? 'ذخیره' : 'ثبت صراف'}
+      general={f.general}
+      width={520}
+    >
+      <Field label="نام صراف" required error={f.errors.name}>
+        <TextInput value={name} invalid={!!f.errors.name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="توضیحات" optional error={f.errors.note}>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormDialog>
+  );
+}
+
 /* ---------------------------------------------------------------- deposit */
 
 export function DepositForm({
@@ -413,6 +539,7 @@ export function DepositForm({
     amounts.toText(record?.amountMinor, record?.currency ?? BASE_CURRENCY),
   );
   const [trackingCode, setTrackingCode] = useState(record?.trackingCode ?? '');
+  const [exchanger, setExchanger] = useState<number | null>(record?.exchangerId ?? null);
   const [note, setNote] = useState(record?.note ?? '');
   const [files, setFiles] = useState<PendingFile[]>([]);
 
@@ -423,6 +550,7 @@ export function DepositForm({
       currency,
       amountMinor: amounts.toMinor(amount, currency) as number,
       trackingCode,
+      exchangerId: exchanger,
       note,
     };
     if (!f.check(depositInput, input)) return;
@@ -514,6 +642,7 @@ export function DepositForm({
           />
         </Field>
       </div>
+      <ExchangerField value={exchanger} onChange={setExchanger} error={f.errors.exchangerId} />
       <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
@@ -547,6 +676,7 @@ export function HavalehForm({
   const [amount, setAmount] = useState(amounts.toText(record?.amountMinor, record?.currency ?? currency));
   const [rate, setRate] = useState(amounts.toText(record?.rateRials, BASE_CURRENCY));
   const [base, setBase] = useState(amounts.toText(record?.baseAmountMinor, BASE_CURRENCY));
+  const [exchanger, setExchanger] = useState<number | null>(record?.exchangerId ?? null);
   const [note, setNote] = useState(record?.note ?? '');
   const [files, setFiles] = useState<PendingFile[]>([]);
   /** The derived side was typed over: stop recomputing it. An existing record keeps what was saved. */
@@ -596,6 +726,7 @@ export function HavalehForm({
       amountMinor: amountMinor ?? 0,
       rateRials: rateRials || null,
       baseAmountMinor: baseMinor ?? 0,
+      exchangerId: exchanger,
       note,
     };
     if (!f.check(havalehInput, input)) return;
@@ -756,6 +887,7 @@ export function HavalehForm({
           با این نرخ {formatMoney(suggested, derivedCurrency, s, 'none')} می‌شود.
         </Banner>
       )}
+      <ExchangerField value={exchanger} onChange={setExchanger} error={f.errors.exchangerId} />
       <Field label="یادداشت" optional error={f.errors.note}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
@@ -783,6 +915,7 @@ export function InvoiceForm({
   const saver = useSaveWithReceipts('invoices', 'invoice');
   const [customer, setCustomer] = useState<number | null>(record?.customerId ?? customerId ?? null);
   const [supplier, setSupplier] = useState<number | null>(record?.supplierId ?? null);
+  const [supplierText, setSupplierText] = useState(record?.supplierText ?? '');
   const [number, setNumber] = useState(record?.number ?? '');
   // A new invoice starts with the number after the last one; whatever is typed stays.
   const suggested = useNextInvoiceNumber(!record).data;
@@ -801,7 +934,8 @@ export function InvoiceForm({
   function submit() {
     const input = {
       customerId: customer as number,
-      supplierId: supplier as number,
+      supplierId: supplier,
+      supplierText,
       number,
       issuedOn,
       currency,
@@ -847,18 +981,18 @@ export function InvoiceForm({
             />
           </Field>
         )}
-        <Field label="فروشنده" required error={f.errors.supplierId}>
-          <OptionPicker
-            options={suppliers}
-            value={supplier}
-            onChange={setSupplier}
-            disabled={bound}
-            invalid={!!f.errors.supplierId}
-            placeholder="انتخاب فروشنده…"
-            searchPlaceholder="نام فروشنده"
-            icon="bank"
-          />
-        </Field>
+        <PartyField
+          label="فروشنده"
+          options={suppliers}
+          supplierId={supplier}
+          text={supplierText}
+          onChange={(v) => {
+            setSupplier(v.supplierId);
+            setSupplierText(v.text);
+          }}
+          disabled={bound}
+          error={f.errors.supplierId ?? f.errors.supplierText}
+        />
       </div>
       <div className={twoCols}>
         <Field label="شمارهٔ فاکتور" required error={f.errors.number}>
@@ -934,6 +1068,7 @@ export function PayoutForm({
   );
   const [invoiceId, setInvoiceId] = useState<number | null>(record?.invoiceId ?? invoice?.id ?? null);
   const [supplier, setSupplier] = useState<number | null>(record?.supplierId ?? invoice?.supplierId ?? null);
+  const [supplierText, setSupplierText] = useState(record?.supplierText ?? invoice?.supplierText ?? '');
   const [occurredOn, setOccurredOn] = useState(record?.occurredOn ?? todayISO());
   const [currency, setCurrency] = useState(startCurrency);
   const [amount, setAmount] = useState(
@@ -950,7 +1085,7 @@ export function PayoutForm({
   const chosen = invoices.find((i) => i.id === invoiceId);
   const invoiceOptions: Option[] = invoices.map((i) => ({
     id: i.id,
-    label: `${i.number} · ${i.supplierName}`,
+    label: i.supplierName ? `${i.number} · ${i.supplierName}` : i.number,
     hint: `مانده ${formatMoney(Math.max(i.amountMinor - i.paidMinor, 0), i.currency, s, 'none')}`,
   }));
 
@@ -959,6 +1094,7 @@ export function PayoutForm({
     const inv = invoices.find((i) => i.id === id);
     if (!inv) return;
     setSupplier(inv.supplierId);
+    setSupplierText(inv.supplierText ?? '');
     setCurrency(inv.currency);
     // What is left to pay, unless an amount is already typed in the same currency.
     if (!amount.trim() || inv.currency !== currency) {
@@ -969,7 +1105,8 @@ export function PayoutForm({
   function submit() {
     const input = {
       customerId: customer as number,
-      supplierId: supplier as number,
+      supplierId: supplier,
+      supplierText,
       invoiceId,
       occurredOn,
       currency,
@@ -1040,18 +1177,18 @@ export function PayoutForm({
         />
       </Field>
       <div className={twoCols}>
-        <Field label="دریافت‌کننده" required error={f.errors.supplierId}>
-          <OptionPicker
-            options={suppliers}
-            value={supplier}
-            onChange={setSupplier}
-            disabled={!!chosen}
-            invalid={!!f.errors.supplierId}
-            placeholder="انتخاب فروشنده…"
-            searchPlaceholder="نام فروشنده"
-            icon="bank"
-          />
-        </Field>
+        <PartyField
+          label="دریافت‌کننده"
+          options={suppliers}
+          supplierId={supplier}
+          text={supplierText}
+          onChange={(v) => {
+            setSupplier(v.supplierId);
+            setSupplierText(v.text);
+          }}
+          disabled={!!chosen}
+          error={f.errors.supplierId ?? f.errors.supplierText}
+        />
         <Field label="تاریخ پرداخت" required error={f.errors.occurredOn}>
           <DatePicker value={occurredOn} onChange={(v) => v && setOccurredOn(v)} />
         </Field>

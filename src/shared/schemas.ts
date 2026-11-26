@@ -34,6 +34,20 @@ const amountOrZero = z.number().int().min(0).max(MAX_AMOUNT_MINOR);
 const currency = z.string().refine(isKnownCurrency, 'ارز ناشناخته است.');
 const foreignCurrency = z.string().refine(isForeignCurrency, 'ارز حواله را انتخاب کنید.');
 const wholeTomans = (minor: number) => minor % 10 === 0;
+/** An optional pick from a list: nothing becomes null. */
+const optionalId = id.nullish().transform((v) => v ?? null);
+
+/**
+ * A seller or receiver that is optional and may be picked or typed: a picked one wins, and the typed text
+ * is kept only when nothing was picked.
+ */
+const partyFields = {
+  supplierId: optionalId,
+  supplierText: optionalText(120),
+};
+const typedOnlyWithoutPick = <T extends { supplierId: number | null; supplierText: string | null }>(
+  v: T,
+): T => (v.supplierId ? { ...v, supplierText: null } : v);
 
 /* ---------------------------------------------------------------- auth, users, roles */
 
@@ -129,6 +143,11 @@ export type SupplierInput = z.input<typeof supplierInput>;
 export const supplierPatch = supplierInput.partial().extend({ disabled: z.boolean().optional() });
 export type SupplierPatch = z.input<typeof supplierPatch>;
 
+export const exchangerInput = z.object({ name: requiredText(120), note: optionalText(500) });
+export type ExchangerInput = z.input<typeof exchangerInput>;
+export const exchangerPatch = exchangerInput.partial().extend({ disabled: z.boolean().optional() });
+export type ExchangerPatch = z.input<typeof exchangerPatch>;
+
 /* ---------------------------------------------------------------- money records */
 
 /** «واریزی»: tomans paid in by a bank transfer, or cash received in a foreign currency. */
@@ -139,6 +158,7 @@ export const depositInput = z
     currency: currency.default(BASE_CURRENCY),
     amountMinor: amount,
     trackingCode: optionalText(60),
+    exchangerId: optionalId,
     note: optionalText(500),
   })
   .refine((d) => d.currency !== BASE_CURRENCY || wholeTomans(d.amountMinor), {
@@ -161,6 +181,7 @@ export const havalehInput = z
     amountMinor: amountOrZero,
     rateRials: z.number().int().positive('نرخ باید بیشتر از صفر باشد.').max(MAX_AMOUNT_MINOR).nullable(),
     baseAmountMinor: amountOrZero.refine(wholeTomans, 'مبلغ تومانی باید بدون اعشار باشد.'),
+    exchangerId: optionalId,
     note: optionalText(500),
   })
   .superRefine((h, ctx) => {
@@ -177,28 +198,32 @@ export const havalehInput = z
 export type HavalehInput = z.input<typeof havalehInput>;
 
 /** «فاکتور»: a Chinese seller's invoice for a customer; payouts are recorded against it. */
-export const invoiceInput = z.object({
-  customerId: id,
-  supplierId: id,
-  number: requiredText(60),
-  issuedOn: isoDate,
-  currency: foreignCurrency,
-  amountMinor: amount,
-  note: optionalText(500),
-});
+export const invoiceInput = z
+  .object({
+    customerId: id,
+    ...partyFields,
+    number: requiredText(60),
+    issuedOn: isoDate,
+    currency: foreignCurrency,
+    amountMinor: amount,
+    note: optionalText(500),
+  })
+  .transform(typedOnlyWithoutPick);
 export type InvoiceInput = z.input<typeof invoiceInput>;
 
 /** «پرداخت ارزی»: foreign currency paid to a supplier for a customer, optionally against an invoice. */
-export const payoutInput = z.object({
-  customerId: id,
-  supplierId: id,
-  invoiceId: id.nullish().transform((v) => v ?? null),
-  occurredOn: isoDate,
-  currency: foreignCurrency,
-  amountMinor: amount,
-  reference: optionalText(60),
-  note: optionalText(500),
-});
+export const payoutInput = z
+  .object({
+    customerId: id,
+    ...partyFields,
+    invoiceId: optionalId,
+    occurredOn: isoDate,
+    currency: foreignCurrency,
+    amountMinor: amount,
+    reference: optionalText(60),
+    note: optionalText(500),
+  })
+  .transform(typedOnlyWithoutPick);
 export type PayoutInput = z.input<typeof payoutInput>;
 
 /* ---------------------------------------------------------------- queries */
@@ -212,6 +237,7 @@ const flag = z
 export const listQuery = z.object({
   customerId: queryId,
   supplierId: queryId,
+  exchangerId: queryId,
   invoiceId: queryId,
   currency: currency.optional(),
   status: z.string().max(20).optional(),
@@ -227,6 +253,7 @@ export const listQuery = z.object({
 export type ListQuery = {
   customerId?: number;
   supplierId?: number;
+  exchangerId?: number;
   invoiceId?: number;
   currency?: string;
   status?: string;

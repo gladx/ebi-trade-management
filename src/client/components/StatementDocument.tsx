@@ -22,7 +22,7 @@ import { cn } from '../ui/cn';
  * on white, with ruled tables and no filled bands, as a printed office document; «رنگی» keeps the navy and
  * teal of the sample statements. Every class is written out here, so the document stylesheet's macro finds it.
  */
-const LOOKS = {
+export const LOOKS = {
   formal: {
     page: 'text-[#111827]',
     muted: 'text-[#4b5563]',
@@ -88,7 +88,7 @@ const LOOKS = {
   },
 } satisfies Record<StatementStyle, Record<string, string>>;
 
-type Look = (typeof LOOKS)[StatementStyle];
+export type Look = (typeof LOOKS)[StatementStyle];
 
 /** Bottom of every page: the closing note on the last one, then the page label. */
 export function DocumentFooter({
@@ -114,11 +114,11 @@ function Note({ look, text }: { look: Look; text: string }) {
   return <p className={cn('text-[12px] leading-[1.8] whitespace-pre-line', look.muted)}>{text}</p>;
 }
 
-function SectionTitle({ look, children }: { look: Look; children: ReactNode }) {
+export function SectionTitle({ look, children }: { look: Look; children: ReactNode }) {
   return <h2 className={look.section}>{children}</h2>;
 }
 
-function Head({ look, cols }: { look: Look; cols: string[] }) {
+export function Head({ look, cols }: { look: Look; cols: string[] }) {
   return (
     <thead className="[display:table-header-group]">
       <tr className={look.headRow}>
@@ -132,9 +132,9 @@ function Head({ look, cols }: { look: Look; cols: string[] }) {
   );
 }
 
-const th = 'px-2.5 py-2 text-center text-[12.5px] font-bold whitespace-nowrap';
-const td = 'px-2.5 py-1.5 text-center text-[13px] whitespace-nowrap';
-const num = '[unicode-bidi:isolate]';
+export const th = 'px-2.5 py-2 text-center text-[12.5px] font-bold whitespace-nowrap';
+export const td = 'px-2.5 py-1.5 text-center text-[13px] whitespace-nowrap';
+export const num = '[unicode-bidi:isolate]';
 
 /**
  * The A4 statement (794 CSS px wide) the server turns into a PDF: summary, havalehs, payouts to suppliers,

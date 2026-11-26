@@ -26,6 +26,7 @@ describe('the menu follows the role', () => {
         '/payouts',
         '/invoices',
         '/suppliers',
+        '/exchangers',
         '/notes',
         '/reports',
         '/settings',

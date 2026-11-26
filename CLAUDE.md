@@ -54,7 +54,7 @@ bun run build               # single-file executable → dist/trade (build:linux
 - There is **no tenant column**: every signed-in user reads the same customers and records. What differs is
   the role. Never add per-user filtering to a query; add a permission check to the route.
 - `src/shared/permissions.ts`: sections (`customers, deposits, havalehs, payouts, invoices, suppliers,
-reports, users, activity, settings`) × levels (`none < view < edit < delete`, each includes the ones
+exchangers, reports, users, activity, settings`) × levels (`none < view < edit < delete`, each includes the ones
   under it; `SECTION_LEVELS` says which levels a section has). A role stores one level per section.
 - **The server is the authority:** every route is `guarded(section, level)` or checks with
   `requirePermission` / `requireSystem`. The client's `useCan()` and `visibleNav()` only hide what would be
@@ -111,6 +111,12 @@ A new write route must log; an edit that changes nothing logs nothing.
   `fixedSide` says which amount was typed (`foreign`: yuan fixed, tomans follow; `toman`: the reverse).
   `havalehCounterpart` only _suggests_ the other side: the form lets it be changed (the «استار» sample drops
   the decimals of the yuan), and the stored amounts are what counts.
+- **Exchanger («صراف»):** a list like the sellers' (`exchangers` table, own permission section, disabled never
+  deleted, `GET/POST/PATCH /api/exchangers`, in `/api/lookup`). A deposit and a havaleh may name one
+  (`exchangerId`, optional, filterable, searched); a disabled one takes no new records.
+- **Seller / receiver of invoices and payouts is optional** and may be picked (`supplierId`) or typed on the spot
+  (`supplierText`); a pick wins and clears the text. `supplierName` in the API is the display name (picked, else
+  typed, else null; statements show «—»). A payout's invoice must agree on the seller only when both picked one.
 - **Invoice:** paid = sum of live payouts pointing at it; status unpaid / partial / paid is derived. A payout's
   invoice must be live and of the same customer, supplier and currency. An invoice with payouts keeps its
   customer, supplier and currency and cannot be deleted.
@@ -142,6 +148,10 @@ Comments («یادداشت‌ها», `comments` table, `routes/comments.ts`, `sr
   per currency, and — when a declared total is given — the difference to reconcile («مغایرت»).
 - `tests/unit/statement.test.ts` and `tests/api/statements.test.ts` feed it the two sample statements
   (`scripts/sample-data.ts`) and expect the totals printed on them. Keep those green: they are the spec.
+- **Exchanger statement** (`loadExchangerStatement` in `routes/statements.ts`, `ExchangerStatementDocument.tsx`,
+  `exchangerStatementPdf`): the live deposits and havalehs of one exchanger in a period, by date and customer,
+  with totals (havalehs: closed ones only). Stateless: `GET /api/exchangers/:id/statement` (preview) and
+  `/statement/pdf` (logged as an export); needs «صورتحساب و گزارش‌ها» (`reports`), shown on the exchangers page.
 - «خلاصهٔ واریزی‌ها به تفکیک روز» (`daily` in the result) is on by default; the statement dialog can switch it
   off per statement (`statements.daily_summary`, preview `?daily=0`).
 - **Statement settings** (`src/shared/statement-settings.ts`, `settings.statement`, Settings → «صورتحساب»):

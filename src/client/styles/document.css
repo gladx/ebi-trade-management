@@ -4,5 +4,6 @@
  */
 @import 'tailwindcss' source(none);
 @source '../components/StatementDocument.tsx';
+@source '../components/ExchangerStatementDocument.tsx';
 @source '../../server/documents/index.tsx';
 @import './tokens.css';
